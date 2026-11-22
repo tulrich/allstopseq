@@ -56,6 +56,7 @@ class DynamicsGroup {
   struct SpectralFollower {
     double d = 0.0;
     int hold = 0;
+    bool engaged = false;  // For Hysteresis.
   };
 
   double control(int ch) const { return control_[ch]; }
@@ -70,7 +71,8 @@ class DynamicsGroup {
   // Spectrum: the gain computer's output for the envelope at hz, with the
   // trigger's transient term measured against the spectrum's mean (so at
   // alpha = 1, Rise is how far that region stands out).
-  double SpectralTarget(double hz) const;
+  // `f` keeps the band's hysteresis state.
+  double SpectralTarget(double hz, SpectralFollower& f) const;
   // Spectrum, for a band at hz with Dyn Target Freq: the move toward the
   // envelope's loudest point within range_oct of hz, as a fraction of
   // range_oct (in [-1, 1]; 0 in silence).
@@ -82,6 +84,12 @@ class DynamicsGroup {
   // Pure gain-computer mapping, exposed for tests and the UI meter.
   static double GainComputer(double trigger_db, double teff_db, double knee_db,
                              TriggerMode mode);
+  // With hysteresis: while `engaged` (the trigger has crossed the
+  // threshold), the threshold moves hysteresis_db back, so the trigger has
+  // to fall that far past it to release.  Updates `engaged`.
+  static double GainComputer(double trigger_db, double teff_db, double knee_db,
+                             TriggerMode mode, double hysteresis_db,
+                             bool& engaged);
 
  private:
   void DesignScFilter(bool snap_now);
@@ -101,6 +109,7 @@ class DynamicsGroup {
   std::array<double, kNumChannels> sig_a_{}, sig_b_{}, control_{}, trigger_{},
       filtered_{};
   std::array<int, kNumChannels> hold_{};
+  std::array<bool, kNumChannels> engaged_{};
   Tracker tracker_;
   SpectralEnvelope spectrum_;
   Meter meter_{1e9, -1e9, 0.0, false};

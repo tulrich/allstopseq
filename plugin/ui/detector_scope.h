@@ -122,6 +122,13 @@ class DetectorScope final : public iplug::igraphics::IControl {
       g.FillRect(theme::kAccent.WithOpacity(0.15f),
                  ig::IRECT(full.L, k0, full.R, k1));
     }
+    if (level && s.hysteresis > 0.0) {
+      // Where a fired trigger releases.
+      const float hy = DbToY(
+          s.below ? s.teff + s.hysteresis : s.teff - s.hysteresis, s, trig);
+      g.DrawDottedLine(theme::kAccent.WithOpacity(0.7f), full.L, hy, full.R, hy,
+                       nullptr, 1.f, 3.f);
+    }
     if (spectral) DrawBands(g, s, full.GetFromRight(full.W() * kBarsShare));
 
     // Trigger trace: one vertical range per column.
@@ -245,7 +252,7 @@ class DetectorScope final : public iplug::igraphics::IControl {
   static constexpr float kBarsShare = 0.36f;  // Of the width, Spectrum.
 
   struct Settings {
-    double alpha, teff, knee, lo, hi;
+    double alpha, teff, knee, hysteresis, lo, hi;
     bool below;
     DetectMode detect;
   };
@@ -257,6 +264,7 @@ class DetectorScope final : public iplug::igraphics::IControl {
     s.teff = (1.0 - s.alpha) * at(GroupField::kThreshold) +
              s.alpha * at(GroupField::kRise);
     s.knee = at(GroupField::kKnee);
+    s.hysteresis = at(GroupField::kHysteresis);
     s.below = std::lround(at(GroupField::kMode)) == 1;
     s.detect = static_cast<DetectMode>(std::lround(at(GroupField::kDetect)));
     // Level (dBFS) at alpha 0 blends into rise (dB above average) at 1.

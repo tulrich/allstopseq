@@ -24,6 +24,7 @@ void DynamicsGroup::Reset() {
   trigger_.fill(0.0);
   filtered_.fill(0.0);
   hold_.fill(0);
+  engaged_.fill(false);
   tracker_.Reset();
   spectrum_.Reset();
 }
@@ -87,10 +88,23 @@ double DynamicsGroup::GainComputer(double trigger_db, double teff_db,
   return std::clamp(over / knee_db + 0.5, 0.0, 1.0);
 }
 
-double DynamicsGroup::SpectralTarget(double hz) const {
+double DynamicsGroup::GainComputer(double trigger_db, double teff_db,
+                                   double knee_db, TriggerMode mode,
+                                   double hysteresis_db, bool& engaged) {
+  // Moving the trigger is moving the threshold the other way.
+  const double back = engaged ? std::max(hysteresis_db, 0.0) : 0.0;
+  const double shifted =
+      mode == TriggerMode::kAbove ? trigger_db + back : trigger_db - back;
+  const double over =
+      mode == TriggerMode::kAbove ? shifted - teff_db : teff_db - shifted;
+  engaged = over > 0.0;
+  return GainComputer(shifted, teff_db, knee_db, mode);
+}
+
+double DynamicsGroup::SpectralTarget(double hz, SpectralFollower& f) const {
   const double mean = p_.alpha > 0.0 ? spectrum_.MeanDb() : 0.0;
   return GainComputer(spectrum_.DbAt(hz) - p_.alpha * mean, teff_, p_.knee_db,
-                      p_.mode);
+                      p_.mode, p_.hysteresis_db, f.engaged);
 }
 
 double DynamicsGroup::SpectralPeakOffset(double hz, double range_oct) const {
@@ -143,8 +157,8 @@ void DynamicsGroup::Process(double in0, double in1) {
       meter_.control_max = std::max(meter_.control_max, d);
       continue;
     }
-    const double target =
-        GainComputer(trigger_[ch], teff_, p_.knee_db, p_.mode);
+    const double target = GainComputer(trigger_[ch], teff_, p_.knee_db,
+                                       p_.mode, p_.hysteresis_db, engaged_[ch]);
     if (target >= d) {
       d += coeff_attack_ * (target - d);
       hold_[ch] = hold_samples_;

@@ -31,6 +31,7 @@ enum class BandType {
   kVintageHigh,
   kComb,
   kVocoder,
+  kGain,
   kOff,
 };
 inline constexpr int kNumBandTypes = static_cast<int>(BandType::kOff);
@@ -80,6 +81,7 @@ inline constexpr int kSplitBands = 4;
 //   LP, HP, Notch:       x = Hz, z = Q (y unused); LP and HP at 24 dB/oct
 //                        are Linkwitz-Riley crossovers (LR4 at Q 0.707)
 //   BP:                  x = Hz, y = gain dB (<= kBpOffDb is silence), z = Q
+//   Gain:                y = broadband gain dB (<= kBpOffDb is silence)
 //   Tilt:                x = pivot Hz, y = high-minus-low gain dB,
 //                        z = width in octaves (the span of the ramp)
 //   FletcherMunson:      y = phon delta (positive = boost lows/highs)
@@ -133,6 +135,9 @@ struct GroupParams {
   double threshold_db = -20.0;  // dBFS, used at alpha = 0
   double rise_db = 6.0;         // dB above average, used at alpha = 1
   double knee_db = 0.0;
+  // Once triggered, how far (dB) the trigger must fall back past the
+  // threshold to release (a gate's open/close gap).
+  double hysteresis_db = 0.0;
   TriggerMode mode = TriggerMode::kAbove;
   double attack_ms = 5.0;
   double hold_ms = 0.0;

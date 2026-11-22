@@ -66,6 +66,9 @@ std::optional<SlotMapping> SlotMappingFor(BandType type, Slot slot) {
       if (slot == Slot::kX) return kFreq;
       if (slot == Slot::kY) return kBpGain;
       return kQ;
+    case BandType::kGain:
+      if (slot == Slot::kY) return kBpGain;
+      return std::nullopt;
     case BandType::kTilt:
       if (slot == Slot::kX) return kPivot;
       if (slot == Slot::kY) return kTilt;

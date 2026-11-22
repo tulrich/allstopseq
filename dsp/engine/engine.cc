@@ -107,10 +107,11 @@ void Engine::ControlUpdate(bool snap_now) {
         // envelope below).
         if (target == DynTarget::kShape) return dyn;
         const double hz = BandCenterHz(bp);
+        DynamicsGroup::SpectralFollower& f = followers_[b][slot];
         const double t = target == DynTarget::kFreq
                              ? g.SpectralPeakOffset(hz, range)
-                             : g.SpectralTarget(hz);
-        const double d = g.Follow(t, followers_[b][slot]);
+                             : g.SpectralTarget(hz, f);
+        const double d = g.Follow(t, f);
         return std::array<double, kNumChannels>{d, d};
       }
       dyn = {g.control(0), g.control(1)};

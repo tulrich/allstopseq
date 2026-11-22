@@ -152,6 +152,7 @@ group1.sc_hz
 group1.sc_q
 group1.link
 group1.sc_listen
+group1.hysteresis_db
 group2.attack_ms
 group2.hold_ms
 group2.release_ms
@@ -168,6 +169,7 @@ group2.sc_hz
 group2.sc_q
 group2.link
 group2.sc_listen
+group2.hysteresis_db
 group3.attack_ms
 group3.hold_ms
 group3.release_ms
@@ -184,6 +186,7 @@ group3.sc_hz
 group3.sc_q
 group3.link
 group3.sc_listen
+group3.hysteresis_db
 group4.attack_ms
 group4.hold_ms
 group4.release_ms
@@ -200,6 +203,7 @@ group4.sc_hz
 group4.sc_q
 group4.link
 group4.sc_listen
+group4.hysteresis_db
 global.output_mode
 global.global_scale
 global.delta

@@ -14,7 +14,8 @@
         "rmsWindowMs": 10,
         "alpha": 0.0,
         "thresholdDb": -45,
-        "kneeDb": 4,
+        "kneeDb": 0,
+        "hysteresisDb": 6,
         "mode": "Above",
         "attackMs": 0.5,
         "holdMs": 40,
@@ -23,20 +24,10 @@
     ],
     "bands": [
       {
-        "type": "HighShelf",
-        "x": 20,
-        "y": -30,
-        "z": 0.7071,
+        "type": "Gain",
+        "y": -60,
         "dynGroup": 0,
-        "dynRange": 30
-      },
-      {
-        "type": "HighShelf",
-        "x": 20,
-        "y": -30,
-        "z": 0.7071,
-        "dynGroup": 0,
-        "dynRange": 30
+        "dynRange": 60
       }
     ]
   }

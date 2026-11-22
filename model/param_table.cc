@@ -125,7 +125,7 @@ std::vector<ParamSpec> MakeTable() {
         Enum(k + "type", n + "Type", g, static_cast<int>(d.type),
              {"Peak", "Low Shelf", "High Shelf", "Band Shelf", "LP", "HP",
               "Notch", "BP", "Tilt", "Fletcher-Munson", "Vowel", "Vintage Low",
-              "Vintage High", "Comb", "Vocoder"});
+              "Vintage High", "Comb", "Vocoder", "Gain"});
     at(BandField::kX) = SlotParam(k + "x", n + "Freq", g);
     at(BandField::kX).default_value =
         SlotFromPhysical(*SlotMappingFor(d.type, Slot::kX), d.hz);
@@ -180,6 +180,9 @@ std::vector<ParamSpec> MakeTable() {
                                        6.0, "dB", false, kLevelDetentDb);
     at(GroupField::kKnee) = Continuous(k + "knee_db", n + "Knee", g, 0.0, 30.0,
                                        0.0, "dB", false, kLevelDetentDb);
+    at(GroupField::kHysteresis) =
+        Continuous(k + "hysteresis_db", n + "Hysteresis", g, 0.0, 30.0, 0.0,
+                   "dB", false, kLevelDetentDb);
     at(GroupField::kMode) =
         Enum(k + "mode", n + "Mode", g, 0, {"Above", "Below"});
     at(GroupField::kAlpha) =
@@ -345,6 +348,7 @@ EngineParams BuildEngineParams(const ParamValues& v, bool mono_output) {
     gp.threshold_db = at(GroupField::kThreshold);
     gp.rise_db = at(GroupField::kRise);
     gp.knee_db = at(GroupField::kKnee);
+    gp.hysteresis_db = at(GroupField::kHysteresis);
     gp.mode = static_cast<TriggerMode>(Int(at(GroupField::kMode)));
     gp.attack_ms = at(GroupField::kAttack);
     gp.hold_ms = at(GroupField::kHold);
@@ -411,6 +415,7 @@ ParamValues ValuesFromEngineParams(const EngineParams& p) {
     set(GroupField::kThreshold, gp.threshold_db);
     set(GroupField::kRise, gp.rise_db);
     set(GroupField::kKnee, gp.knee_db);
+    set(GroupField::kHysteresis, gp.hysteresis_db);
     set(GroupField::kMode, static_cast<int>(gp.mode));
     set(GroupField::kAttack, gp.attack_ms);
     set(GroupField::kHold, gp.hold_ms);

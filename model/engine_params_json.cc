@@ -26,7 +26,8 @@ const std::pair<const char*, BandType> kBandTypes[] = {
     {"VintageLow", BandType::kVintageLow},
     {"VintageHigh", BandType::kVintageHigh},
     {"Comb", BandType::kComb},
-    {"Vocoder", BandType::kVocoder}};
+    {"Vocoder", BandType::kVocoder},
+    {"Gain", BandType::kGain}};
 const std::pair<const char*, DynTarget> kDynTargets[] = {
     {"Gain", DynTarget::kGain},
     {"Freq", DynTarget::kFreq},
@@ -147,6 +148,7 @@ void ApplyEngineParamsJson(const json& j, EngineParams& p) {
       Read(g, "thresholdDb", gp.threshold_db);
       Read(g, "riseDb", gp.rise_db);
       Read(g, "kneeDb", gp.knee_db);
+      Read(g, "hysteresisDb", gp.hysteresis_db);
       Read(g, "attackMs", gp.attack_ms);
       Read(g, "holdMs", gp.hold_ms);
       Read(g, "releaseMs", gp.release_ms);
@@ -253,6 +255,7 @@ json EngineParamsToJson(const EngineParams& p) {
     Write(j, "thresholdDb", gp.threshold_db, d.threshold_db);
     Write(j, "riseDb", gp.rise_db, d.rise_db);
     Write(j, "kneeDb", gp.knee_db, d.knee_db);
+    Write(j, "hysteresisDb", gp.hysteresis_db, d.hysteresis_db);
     Write(j, "attackMs", gp.attack_ms, d.attack_ms);
     Write(j, "holdMs", gp.hold_ms, d.hold_ms);
     Write(j, "releaseMs", gp.release_ms, d.release_ms);

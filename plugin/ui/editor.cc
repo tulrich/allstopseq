@@ -337,6 +337,10 @@ void Editor::BuildPanel() {
       "at Alpha 0.");
   add(1, GroupField::kKnee, "Knee",
       "Width (dB) of the ramp around the threshold; 0 = hard on/off.");
+  add(1, GroupField::kHysteresis, "Hyst",
+      "Hysteresis: once the trigger fires, how far (dB) it must fall back "
+      "past the threshold to release. Keeps a gate from chattering on "
+      "audio near the threshold.");
   add(1, GroupField::kMode, "Mode",
       "Above: fire when the trigger is above the threshold. Below: fire when "
       "it is below (e.g. lift lows when the mix gets quiet).");
@@ -579,7 +583,7 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
 
   std::vector<PanelSection> spec(3);
   spec[0] = {2, sections_[0].want_open, sections_[0].priority};
-  spec[1] = {level ? 3 : 0, level && sections_[1].want_open,
+  spec[1] = {level ? 4 : 0, level && sections_[1].want_open,
              sections_[1].priority};
   spec[2] = {3, sections_[2].want_open, sections_[2].priority};
   const PanelLayout P = ComputePanelLayout(L.panel, spec, warn, true);
@@ -640,6 +644,20 @@ std::string Editor::Display(int param_id) const {
     p->GetDisplayWithLabel(s);
   }
   return s.Get();
+}
+
+std::string Editor::TriggerSummary(const ParamValues& v, int group) const {
+  auto id = [group](GroupField f) { return GroupParamId(group, f); };
+  std::string s =
+      Display(id(v[id(GroupField::kAlpha)] >= 0.5 ? GroupField::kRise
+                                                  : GroupField::kThreshold));
+  if (v[id(GroupField::kKnee)] > 0.0) {
+    s += " \xc2\xb7 knee " + Display(id(GroupField::kKnee));
+  }
+  if (v[id(GroupField::kHysteresis)] > 0.0) {
+    s += " \xc2\xb7 hyst " + Display(id(GroupField::kHysteresis));
+  }
+  return s;
 }
 
 bool Editor::SidechainMissing(const ParamValues& v, int group) const {
@@ -796,6 +814,7 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
         break;
       case GroupField::kHold:
       case GroupField::kKnee:
+      case GroupField::kHysteresis:
       case GroupField::kMode:
       case GroupField::kAlpha:
       case GroupField::kRmsWindow:
@@ -823,8 +842,7 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
   sections_[0].header->SetSummary(Display(id(GroupField::kAttack)) + " / " +
                                   Display(id(GroupField::kRelease)));
   sections_[1].header->SetSummary(
-      level ? Display(id(GroupField::kThreshold)) + " \xc2\xb7 knee " +
-                  Display(id(GroupField::kKnee))
+      level ? TriggerSummary(v, g)
             : std::string("not used: D follows the tracked ") +
                   (detect == DetectMode::kVowel ? "vowel" : "pitch"));
   sections_[2].header->SetSummary(Display(id(GroupField::kInput)) +

@@ -320,6 +320,16 @@ TEST_CASE("BP band at the off floor is silent", "[bands]") {
   REQUIRE(std::abs(BandResponse(d, 1000.0, 48000.0)) == 0.0);
 }
 
+TEST_CASE("Gain band is flat, down to silence at the off floor", "[bands]") {
+  const double fs = 48000.0;
+  const BandDesign d = DesignBand(BandType::kGain, 0.0, -42.0, 0.0, 0, fs);
+  for (double hz : {5.0, 100.0, 1000.0, 20000.0}) {
+    REQUIRE(std::abs(MagDb(BandResponse(d, hz, fs)) + 42.0) < 1e-9);
+  }
+  const BandDesign off = DesignBand(BandType::kGain, 0.0, kBpOffDb, 0.0, 0, fs);
+  REQUIRE(std::abs(BandResponse(off, 1000.0, fs)) == 0.0);
+}
+
 TEST_CASE("Changing band type crossfades without a jump", "[bands]") {
   const double fs = 48000.0;
   const Stereo x = Sine(static_cast<size_t>(fs / 10), 100.0, 0.5, fs);

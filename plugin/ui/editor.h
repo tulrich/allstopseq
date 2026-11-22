@@ -103,6 +103,9 @@ class Editor {
   void UpdateBandEditor(const ParamValues& v);
   void UpdateDynamicsPanel(const ParamValues& v);
   std::string Display(int param_id) const;
+  // The folded Trigger section's summary: the threshold (or rise), then the
+  // knee and hysteresis when they're set.
+  std::string TriggerSummary(const ParamValues& v, int group) const;
   bool SidechainMissing(const ParamValues& v, int group) const;
 
   iplug::igraphics::IGraphics& graphics_;

@@ -15,6 +15,7 @@ bool HasGain(BandType t) {
     case BandType::kHighShelf:
     case BandType::kBandShelf:
     case BandType::kBp:
+    case BandType::kGain:
     case BandType::kTilt:
     case BandType::kFletcherMunson:
     case BandType::kVowel:
@@ -31,6 +32,7 @@ bool HasGain(BandType t) {
 bool HasFreq(BandType t) {
   switch (t) {
     case BandType::kOff:
+    case BandType::kGain:
     case BandType::kFletcherMunson:
     case BandType::kVowel:
       return false;

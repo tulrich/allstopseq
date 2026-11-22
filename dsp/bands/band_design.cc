@@ -218,6 +218,10 @@ BandDesign DesignBand(BandType type, double x, double y, double z, int option,
           {DesignSvf(SvfShape::kBandPass, ClampF(x), ClampQ(z), 0.0, fs)},
           gain);
     }
+    case BandType::kGain:
+      return MakeSerial({}, y <= kBpOffDb
+                                ? 0.0
+                                : DbToGain(std::min(y, kMaxGainDb)));
     case BandType::kTilt: {
       // Four high shelves at the midpoints of the width, each with a quarter
       // of the tilt: a monotonic dB-per-octave ramp from -tilt/2 to +tilt/2
@@ -327,6 +331,7 @@ DetectorDesign DesignDetector(BandType type, double x, double z, double fs) {
       break;
     }
     case BandType::kOff:
+    case BandType::kGain:
     case BandType::kTilt:
     case BandType::kFletcherMunson:
     case BandType::kComb:

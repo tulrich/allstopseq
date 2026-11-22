@@ -56,8 +56,9 @@ enum class GroupField {
   kScQ,
   kLink,
   kScListen,
+  kHysteresis,
 };
-inline constexpr int kNumGroupFields = 16;
+inline constexpr int kNumGroupFields = 17;
 
 enum class GlobalField {
   kOutputMode,

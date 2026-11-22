@@ -666,7 +666,14 @@ class EqGraph final : public iplug::igraphics::IControl {
       int band, const BandParams& bp) const {
     if (freqs_.empty()) return std::nullopt;
     if (bp.type == BandType::kOff) return std::nullopt;
-    const double hz = BandCenterHz(bp);
+    double hz = BandCenterHz(bp);
+    // A Gain band has no frequency: its node sits at its slot's default
+    // frequency, clear of the other slots' default places.
+    if (bp.type == BandType::kGain) {
+      hz = SlotToPhysical(
+          *SlotMappingFor(BandType::kPeak, Slot::kX),
+          ParamTable()[BandParamId(band, BandField::kX)].default_value);
+    }
     float y = DbToY(0.0);
     if (const auto m = SlotMappingFor(bp.type, Slot::kY)) {
       if (std::string(m->unit) == "dB") {

@@ -145,10 +145,10 @@ TEST_CASE("Automating continuous parameters is click-free", "[automation]") {
     REQUIRE(r.hf_rms < std::max(3e-4 * r.rms, 1e-5));
     ++swept;
   }
-  // 5 slots (X, Y, Z, two Dyn Ranges) and Dyn Makeup per band, 10
+  // 5 slots (X, Y, Z, two Dyn Ranges) and Dyn Makeup per band, 11
   // continuous parameters per group (Link isn't automatable), Scale and
   // Output Gain (nor is Lookahead).
-  REQUIRE(swept == kNumBands * 6 + kNumGroups * 10 + 2);
+  REQUIRE(swept == kNumBands * 6 + kNumGroups * 11 + 2);
 }
 
 TEST_CASE("Switching enum parameters stays finite and bounded",

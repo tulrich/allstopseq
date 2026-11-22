@@ -61,6 +61,28 @@ TEST_CASE("Gain computer knee and modes", "[dynamics]") {
   REQUIRE(G::GainComputer(-22.5, -20, 10, TriggerMode::kBelow) == 0.75);
 }
 
+TEST_CASE("Hysteresis holds the trigger until it falls back", "[dynamics]") {
+  using G = DynamicsGroup;
+  auto run = [](TriggerMode mode, std::initializer_list<double> levels) {
+    bool engaged = false;
+    std::vector<double> out;
+    for (double db : levels) {
+      out.push_back(G::GainComputer(db, -20.0, 0.0, mode, 6.0, engaged));
+    }
+    return out;
+  };
+  // Above: fires over -20 dB, releases under -26 dB.
+  REQUIRE(run(TriggerMode::kAbove, {-22, -18, -22, -25.9, -27, -22}) ==
+          std::vector<double>{0, 1, 1, 1, 0, 0});
+  // Below: fires under -20 dB, releases over -14 dB.
+  REQUIRE(run(TriggerMode::kBelow, {-18, -22, -18, -14.1, -13, -18}) ==
+          std::vector<double>{0, 1, 1, 1, 0, 0});
+  // Without hysteresis it is the plain gain computer.
+  bool engaged = true;
+  REQUIRE(G::GainComputer(-22, -20, 0, TriggerMode::kAbove, 0.0, engaged) ==
+          0.0);
+}
+
 TEST_CASE("Alpha = 0 tracks level", "[dynamics]") {
   GroupParams p;
   p.alpha = 0.0;
@@ -252,11 +274,26 @@ TEST_CASE("Noise Gate preset closes on quiet audio and opens on loud",
           "[dynamics]") {
   const EngineParams& gate = FactoryParams("Noise Gate");
   const auto n = static_cast<size_t>(kFs);
-  // Quiet audio drops by about 60 dB (above 60 Hz: the shelves sit at
-  // 20 Hz); a loud tone passes.
-  REQUIRE(LevelChangeDb(gate, Sine(n, 1000.0, 0.001, kFs)) < -55.0);
-  REQUIRE(LevelChangeDb(gate, Sine(n, 60.0, 0.001, kFs)) < -55.0);
+  // Quiet audio is silenced; a loud tone passes.
+  REQUIRE(LevelChangeDb(gate, Sine(n, 1000.0, 0.001, kFs)) < -100.0);
+  REQUIRE(LevelChangeDb(gate, Sine(n, 30.0, 0.001, kFs)) < -100.0);
   REQUIRE(std::abs(LevelChangeDb(gate, Sine(n, 200.0, 0.3, kFs))) < 0.5);
+}
+
+TEST_CASE("Noise Gate preset stays open just under its threshold",
+          "[dynamics]") {
+  const EngineParams& gate = FactoryParams("Noise Gate");
+  // A 1 kHz tone at -48 dB RMS: between the -45 dB threshold and the -51 dB
+  // release point.
+  const double amp = std::pow(10.0, -48.0 / 20.0) * std::sqrt(2.0);
+  const auto n = static_cast<size_t>(kFs);
+  const Stereo quiet = Sine(n, 1000.0, amp, kFs);
+  // Alone, it never opens the gate ...
+  REQUIRE(LevelChangeDb(gate, quiet) < -100.0);
+  // ... but after a loud start the gate stays open through it.
+  Stereo burst = quiet;
+  for (size_t i = 0; i < n / 4; ++i) burst.l[i] = burst.r[i] *= 50.f;
+  REQUIRE(std::abs(LevelChangeDb(gate, burst)) < 0.5);
 }
 
 TEST_CASE("De-Esser preset cuts loud sibilance only", "[dynamics]") {
