@@ -81,10 +81,20 @@ class SvfCell {
 
   const SvfCoeffs& target() const { return target_; }
 
-  // Process one sample through the mix.
+  // Process one sample through the mix.  The output is d_ * v0 plus a part
+  // from the state alone, so in a cascade each cell adds one multiply-add
+  // to the input's path (the state updates run alongside).
   double Process(double v0) {
-    const Outputs o = Tick(v0);
-    return cur_.m0 * v0 + cur_.m1 * o.band + cur_.m2 * o.low;
+    if (remaining_ > 0) AdvanceRamp();
+    // v1 = a2 v0 + s1 and v2 = a3 v0 + s2 (Tick, expanded).
+    const double s1 = a1_ * ic1eq_ - a2_ * ic2eq_;
+    const double s2 = ic2eq_ + a2_ * ic1eq_ - a3_ * ic2eq_;
+    const double out = d_ * v0 + (cur_.m1 * s1 + cur_.m2 * s2);
+    const double v1 = a2_ * v0 + s1;
+    const double v2 = a3_ * v0 + s2;
+    ic1eq_ = 2.0 * v1 - ic1eq_;
+    ic2eq_ = 2.0 * v2 - ic2eq_;
+    return out;
   }
 
   // Advance the state and return the raw low/band/high outputs.  The mix
@@ -116,6 +126,7 @@ class SvfCell {
     a1_ = 1.0 / (1.0 + cur_.g * (cur_.g + cur_.k));
     a2_ = cur_.g * a1_;
     a3_ = cur_.g * a2_;
+    d_ = cur_.m0 + cur_.m1 * a2_ + cur_.m2 * a3_;
   }
 
   SvfCoeffs cur_;
@@ -123,6 +134,7 @@ class SvfCell {
   SvfCoeffs step_;
   int remaining_ = 0;
   double a1_ = 1.0, a2_ = 0.0, a3_ = 0.0;
+  double d_ = 1.0;  // Direct feedthrough: m0 + m1 a2 + m2 a3.
   double ic1eq_ = 0.0, ic2eq_ = 0.0;
 };
 
