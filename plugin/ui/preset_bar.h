@@ -25,6 +25,8 @@ class PresetBar final : public iplug::igraphics::IControl {
   void SetShowUndo(bool show) { show_undo_ = show; }
   PresetBar(const iplug::igraphics::IRECT& bounds, EditorModel& model)
       : IControl(bounds), model_(model), menu_("") {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
     SetTextEntryLength(64);
     SetTooltip(kTooltip);
   }

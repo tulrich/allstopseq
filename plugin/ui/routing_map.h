@@ -50,6 +50,8 @@ class RoutingMap final : public iplug::igraphics::IControl {
   RoutingMap(const iplug::igraphics::IRECT& bounds, EditorModel& model,
              Callbacks callbacks)
       : IControl(bounds), model_(model), cb_(std::move(callbacks)) {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
     SetTooltip(
         "Routing. Click an empty crossing to connect a band's Dyn A (left) "
         "or Dyn B (right) port to a group; click a connection to remove "

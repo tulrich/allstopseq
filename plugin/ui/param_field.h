@@ -37,6 +37,8 @@ class ParamField final : public iplug::igraphics::IControl {
         menu_("") {
     // iPlug2 controls have menus and text entry disabled by default.
     DisablePrompt(false);
+    // Buttons count a quick second click (a double-click) as a click.
+    mDblAsSingleClick = style == Style::kToggle || style == Style::kSegments;
   }
 
   // Choices for an integer parameter, shown as a menu (index = value).

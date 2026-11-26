@@ -60,7 +60,10 @@ class TextButton final : public iplug::igraphics::IControl {
       : IControl(bounds),
         label_(std::move(label)),
         on_click_(std::move(on_click)),
-        style_(style) {}
+        style_(style) {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
+  }
 
   void SetLabel(const std::string& label) {
     if (label != label_) {
@@ -128,7 +131,10 @@ class SectionHeader final : public iplug::igraphics::IControl {
  public:
   SectionHeader(const iplug::igraphics::IRECT& bounds, const char* title,
                 std::function<void()> on_toggle)
-      : IControl(bounds), title_(title), on_toggle_(std::move(on_toggle)) {}
+      : IControl(bounds), title_(title), on_toggle_(std::move(on_toggle)) {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
+  }
 
   bool open() const { return open_; }
   void SetOpen(bool open) {
@@ -314,6 +320,8 @@ class DrawerTab final : public iplug::igraphics::IControl {
         model_(model),
         group_active_(std::move(group_active)),
         on_click_(std::move(on_click)) {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
     SetTooltip("Dynamics: click to open or close the routing and groups.");
   }
   void Draw(iplug::igraphics::IGraphics& g) override {

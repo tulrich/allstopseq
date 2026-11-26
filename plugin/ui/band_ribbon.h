@@ -43,6 +43,8 @@ class BandRibbon final : public iplug::igraphics::IControl {
         actions_(std::move(actions)),
         menu_(""),
         context_menu_("") {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
     SetTooltip(
         "Bands: click to select, click the selected band to change its type. "
         "Shift-click selects a range, Command-click adds a band; right-click "

@@ -35,6 +35,8 @@ class LevelMeter final : public iplug::igraphics::IControl {
       : IControl(bounds),
         label_(label),
         num_channels_(std::clamp(num_channels, 1, kMaxChannels)) {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
     level_db_.fill(kMinDb);
     hold_db_.fill(kMinDb);
     hold_age_.fill(0.f);
