@@ -139,13 +139,18 @@ bool Tracker::AnalyzePitch(double& hz) {
   diff_[0] = 1.0;
   double running = 0.0;
   for (int tau = 1; tau <= tau_max; ++tau) {
-    double d = 0.0;
     const double* a = x + tau_max + 1;  // Newest kYinWidth samples.
     const double* b = a - tau;
-    for (int j = 0; j < kYinWidth; ++j) {
-      const double e = a[j] - b[j];
-      d += e * e;
+    // Independent partial sums, so the loop vectorizes.
+    std::array<double, kYinLanes> lane{};
+    for (int j = 0; j < kYinWidth; j += kYinLanes) {
+      for (int l = 0; l < kYinLanes; ++l) {
+        const double e = a[j + l] - b[j + l];
+        lane[l] += e * e;
+      }
     }
+    double d = 0.0;
+    for (double v : lane) d += v;
     running += d;
     // Cumulative-mean normalized difference.
     diff_[tau] = running > 0.0 ? d * tau / running : 1.0;

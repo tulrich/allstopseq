@@ -140,11 +140,15 @@ void DynamicsGroup::Process(double in0, double in1) {
   if (tracking) tracker_.Push(0.5 * (filtered_[0] + filtered_[1]));
   if (spectral()) spectrum_.Process(0.5 * (filtered_[0] + filtered_[1]));
 
-  for (int ch = 0; ch < kNumChannels; ++ch) {
+  // Linked channels usually carry identical state: compute it once.
+  const bool same = pw[0] == pw[1] && sig_a_[0] == sig_a_[1] &&
+                    sig_b_[0] == sig_b_[1] && control_[0] == control_[1] &&
+                    hold_[0] == hold_[1] && engaged_[0] == engaged_[1];
+  for (int ch = 0; ch < (same ? 1 : kNumChannels); ++ch) {
     sig_a_[ch] += coeff_a_ * (pw[ch] - sig_a_[ch]);
     sig_b_[ch] += coeff_b_ * (pw[ch] - sig_b_[ch]);
-    const double a_db = 10.0 * std::log10(std::max(sig_a_[ch], kFloorPower));
-    const double b_db = 10.0 * std::log10(std::max(sig_b_[ch], kFloorPower));
+    const double a_db = FastPowerToDb(std::max(sig_a_[ch], kFloorPower));
+    const double b_db = FastPowerToDb(std::max(sig_b_[ch], kFloorPower));
     trigger_[ch] = a_db - p_.alpha * b_db;
 
     double& d = control_[ch];
@@ -170,6 +174,11 @@ void DynamicsGroup::Process(double in0, double in1) {
     meter_.trigger_min = std::min(meter_.trigger_min, trigger_[ch]);
     meter_.trigger_max = std::max(meter_.trigger_max, trigger_[ch]);
     meter_.control_max = std::max(meter_.control_max, d);
+  }
+  if (same) {
+    sig_a_[1] = sig_a_[0], sig_b_[1] = sig_b_[0];
+    trigger_[1] = trigger_[0], control_[1] = control_[0];
+    hold_[1] = hold_[0], engaged_[1] = engaged_[0];
   }
   meter_.valid = true;
 }

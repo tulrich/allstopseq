@@ -27,6 +27,7 @@ class Tracker {
   static constexpr int kWindow = 672;  // Decimated samples per analysis.
   static constexpr int kHop = 64;
   static constexpr int kYinWidth = 256;  // Integration window.
+  static constexpr int kYinLanes = 8;    // Partial sums (divides kYinWidth).
   static constexpr double kYinThreshold = 0.2;
   static constexpr int kLpcOrder = 12;
   static constexpr double kLpcSeconds = 0.03;

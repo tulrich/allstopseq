@@ -280,6 +280,51 @@ TEST_CASE("Bypass keeps the detectors running and crossfades back",
   REQUIRE(MaxAbsDiff(y_ref, wet) == 0.0);
 }
 
+TEST_CASE("A band feeding two band-sum groups filters its input once",
+          "[routing]") {
+  const Stereo x = Noise(kLen, 0.5, 14);
+  EngineParams p;
+  p.bands[0] = {BandType::kPeak, 500.0, 6.0, 2.0};
+  p.bands[0].dyn_group = 0;
+  p.bands[0].dyn_b_group = 1;
+  for (int g : {0, 1}) {
+    p.groups[g].input = DetectorInput::kInternalBandSum;
+    p.groups[g].threshold_db = -30.0;
+  }
+  // Each group hears what it would if the band fed it alone.
+  EngineParams only_a = p;
+  only_a.bands[0].dyn_b_group = -1;
+  Engine both, ref;
+  for (auto [e, params] : {std::pair{&both, &p}, std::pair{&ref, &only_a}}) {
+    e->SetParams(*params);
+    e->Prepare(kFs);
+    Run(*e, x);
+  }
+  REQUIRE(ref.group(0).trigger(0) > -60.0);
+  REQUIRE(both.group(0).trigger(0) == ref.group(0).trigger(0));
+  REQUIRE(both.group(1).trigger(0) == ref.group(0).trigger(0));
+}
+
+TEST_CASE("Groups no band uses can idle without changing the output",
+          "[routing]") {
+  const Stereo x = Noise(kLen, 0.5, 15);
+  EngineParams p;
+  p.bands[0] = {BandType::kPeak, 500.0, 6.0, 2.0};
+  p.bands[0].dyn_group = 0;
+  p.bands[0].dyn_range = -12.0;
+  for (GroupParams& g : p.groups) g.threshold_db = -40.0;
+  Engine idle, running;
+  idle.set_run_idle_groups(false);
+  for (Engine* e : {&idle, &running}) {
+    e->SetParams(p);
+    e->Prepare(kFs);
+  }
+  REQUIRE(MaxAbsDiff(Run(idle, x), Run(running, x)) == 0.0);
+  REQUIRE(running.group(1).control(0) > 0.5);
+  REQUIRE(idle.group(1).control(0) == 0.0);
+  REQUIRE(idle.group(0).control(0) == running.group(0).control(0));
+}
+
 TEST_CASE("FadeInFromDry starts dry and crossfades to wet", "[routing]") {
   const Stereo x = Noise(kLen, 0.5, 12);
   EngineParams p;

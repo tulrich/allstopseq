@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "dsp/common/math.h"
 #include "dsp/dynamics/dynamics_group.h"
 #include "model/presets.h"
 #include "tests/test_util.h"
@@ -49,6 +50,16 @@ double LevelChangeDb(const EngineParams& params, const Stereo& in) {
 }
 
 }  // namespace
+
+TEST_CASE("FastLog2 matches std::log2", "[dynamics]") {
+  double worst = 0.0;
+  for (double x = 1e-30; x < 1e30; x *= 1.0137) {
+    worst = std::max(worst, std::abs(FastLog2(x) - std::log2(x)));
+  }
+  REQUIRE(worst < 2e-9);
+  REQUIRE(FastLog2(1.0) == 0.0);
+  REQUIRE(std::abs(FastPowerToDb(0.01) + 20.0) < 1e-9);
+}
 
 TEST_CASE("Gain computer knee and modes", "[dynamics]") {
   using G = DynamicsGroup;

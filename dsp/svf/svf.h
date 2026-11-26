@@ -100,8 +100,23 @@ class SvfCell {
   }
 
  private:
-  void AdvanceRamp();
-  void UpdateDerived();
+  void AdvanceRamp() {
+    if (--remaining_ == 0) {
+      cur_ = target_;
+    } else {
+      cur_.g += step_.g;
+      cur_.k += step_.k;
+      cur_.m0 += step_.m0;
+      cur_.m1 += step_.m1;
+      cur_.m2 += step_.m2;
+    }
+    UpdateDerived();
+  }
+  void UpdateDerived() {
+    a1_ = 1.0 / (1.0 + cur_.g * (cur_.g + cur_.k));
+    a2_ = cur_.g * a1_;
+    a3_ = cur_.g * a2_;
+  }
 
   SvfCoeffs cur_;
   SvfCoeffs target_;

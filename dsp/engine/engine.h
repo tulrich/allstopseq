@@ -38,6 +38,10 @@ class Engine {
   void Process(const float* const* in, const float* const* sidechain,
                float* const* out, int num_samples);
 
+  // Whether groups no band uses keep running (for their displays, while the
+  // editor is open).  Otherwise they idle, reset, until a band subscribes.
+  void set_run_idle_groups(bool run) { run_idle_groups_ = run; }
+
   // Reported plugin latency (lookahead), in samples.
   int latency_samples() const { return latency_; }
 
@@ -61,9 +65,10 @@ class Engine {
   void ResetBands();
   // Runs every group's detector on one frame of undelayed input.
   void ProcessDetectors(const Frame& dry, const Frame& sc);
+  // Decides which groups run this block (see set_run_idle_groups).
+  void UpdateGroupActivity();
   void ControlUpdate(bool snap_now);
   void ApplyStaticDesigns(bool snap_now);
-  Frame DetectorInputFrame(int g, const Frame& dry, const Frame& sc);
   // Runs the band chain.  In the split modes, `split` gets what bands
   // 1..kSplitBands pick and `rest` the residual after the other bands; in
   // Normal, `split` is silent and `rest` is the whole chain.
@@ -82,6 +87,8 @@ class Engine {
   std::array<DetectorFilter, kNumBands> band_detectors_{};
   std::array<DetectorFilter, kNumBands> solo_filters_{};
   std::array<DynamicsGroup, kNumGroups> groups_{};
+  std::array<bool, kNumGroups> group_active_{};
+  bool run_idle_groups_ = true;
   // Each band's readings of Spectrum groups (Dyn A, Dyn B), the controls
   // last applied, and a Vocoder's shape.
   std::array<std::array<DynamicsGroup::SpectralFollower, 2>, kNumBands>

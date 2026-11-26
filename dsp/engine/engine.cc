@@ -157,31 +157,47 @@ void Engine::ControlUpdate(bool snap_now) {
   }
 }
 
-Engine::Frame Engine::DetectorInputFrame(int g, const Frame& dry,
-                                         const Frame& sc) {
-  switch (params_.groups[g].input) {
-    case DetectorInput::kInternalDry:
-      return dry;
-    case DetectorInput::kExternalSc:
-      return sc;
-    case DetectorInput::kInternalBandSum: {
-      Frame sum{};
-      for (int b = 0; b < kNumBands; ++b) {
-        const BandParams& bp = params_.bands[b];
-        if (!SubscribesTo(bp, g) || bp.type == BandType::kOff) continue;
-        for (int ch = 0; ch < kNumChannels; ++ch)
-          sum[ch] += band_detectors_[b].Process(ch, dry[ch]);
-      }
-      return sum;
+void Engine::UpdateGroupActivity() {
+  for (int g = 0; g < kNumGroups; ++g) {
+    bool active = run_idle_groups_ || params_.groups[g].sc_listen;
+    for (int b = 0; b < kNumBands && !active; ++b) {
+      active = SubscribesTo(params_.bands[b], g) &&
+               params_.bands[b].type != BandType::kOff;
     }
+    // An idle group restarts from silence when a band picks it up.
+    if (group_active_[g] && !active) groups_[g].Reset();
+    group_active_[g] = active;
   }
-  return dry;
 }
 
-// Detectors read the undelayed signals.
+// Detectors read the undelayed signals.  A band feeding several band-sum
+// groups runs its detector filter once per sample.
 void Engine::ProcessDetectors(const Frame& dry, const Frame& sc) {
+  std::array<Frame, kNumBands> band_out;
+  std::array<bool, kNumBands> filtered{};
   for (int g = 0; g < kNumGroups; ++g) {
-    const Frame d = DetectorInputFrame(g, dry, sc);
+    if (!group_active_[g]) continue;
+    Frame d = dry;
+    switch (params_.groups[g].input) {
+      case DetectorInput::kInternalDry:
+        break;
+      case DetectorInput::kExternalSc:
+        d = sc;
+        break;
+      case DetectorInput::kInternalBandSum:
+        d = {0.0, 0.0};
+        for (int b = 0; b < kNumBands; ++b) {
+          const BandParams& bp = params_.bands[b];
+          if (!SubscribesTo(bp, g) || bp.type == BandType::kOff) continue;
+          if (!filtered[b]) {
+            for (int ch = 0; ch < kNumChannels; ++ch)
+              band_out[b][ch] = band_detectors_[b].Process(ch, dry[ch]);
+            filtered[b] = true;
+          }
+          for (int ch = 0; ch < kNumChannels; ++ch) d[ch] += band_out[b][ch];
+        }
+        break;
+    }
     groups_[g].Process(d[0], d[1]);
   }
 }
@@ -273,6 +289,7 @@ void Engine::Process(const float* const* in, const float* const* sidechain,
                      float* const* out, int num_samples) {
   ScopedNoDenormals no_denormals;
   if (params_dirty_) ApplyStaticDesigns(false);
+  UpdateGroupActivity();
 
   const GlobalParams& gp = params_.global;
   // Split L/R plays the split side and the residual of a mono signal.

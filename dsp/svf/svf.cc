@@ -90,10 +90,13 @@ SvfCoeffs DesignCell(SvfShape shape, double freq_hz, double q, double gain_db,
   return c;
 }
 
-// |H|^2 of an analog prototype (DesignCell with `analog`) at hz.
+// |H|^2 of an analog prototype (DesignCell with `analog`) at hz.  With
+// p = jw, H = (m0 (1 - w^2 + jkw) + m2 + j m1 w) / (1 - w^2 + jkw).
 double AnalogPower(const SvfCoeffs& c, double hz, double sample_rate) {
-  const std::complex<double> p(0.0, kPi * hz / sample_rate / c.g);
-  return std::norm(c.m0 + (c.m1 * p + c.m2) / (p * p + c.k * p + 1.0));
+  const double w = kPi * hz / sample_rate / c.g;
+  const double dr = 1.0 - w * w, di = c.k * w;
+  const double nr = c.m0 * dr + c.m2, ni = (c.m0 * c.k + c.m1) * w;
+  return (nr * nr + ni * ni) / (dr * dr + di * di);
 }
 
 // (b0 + b1 z^-1 + b2 z^-2) / (1 + a1 z^-1 + a2 z^-2).
@@ -242,25 +245,6 @@ void SvfCell::SetTarget(const SvfCoeffs& c, int ramp_samples) {
   step_.m1 = (c.m1 - cur_.m1) * inv;
   step_.m2 = (c.m2 - cur_.m2) * inv;
   remaining_ = ramp_samples;
-}
-
-void SvfCell::AdvanceRamp() {
-  if (--remaining_ == 0) {
-    cur_ = target_;
-  } else {
-    cur_.g += step_.g;
-    cur_.k += step_.k;
-    cur_.m0 += step_.m0;
-    cur_.m1 += step_.m1;
-    cur_.m2 += step_.m2;
-  }
-  UpdateDerived();
-}
-
-void SvfCell::UpdateDerived() {
-  a1_ = 1.0 / (1.0 + cur_.g * (cur_.g + cur_.k));
-  a2_ = cur_.g * a1_;
-  a3_ = cur_.g * a2_;
 }
 
 }  // namespace eeq

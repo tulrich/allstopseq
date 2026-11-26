@@ -706,6 +706,7 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     for (const GroupParams& g : params.groups) listening_ |= g.sc_listen;
   }
 
+  engine_.set_run_idle_groups(editor_open_.load(std::memory_order_relaxed));
   engine_.Process(in, (sc_l || sc_r) ? sc : nullptr, out, num_frames);
   switch (match_command_.exchange(0, std::memory_order_relaxed)) {
     case 1:
