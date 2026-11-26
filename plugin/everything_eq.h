@@ -72,6 +72,8 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
   void CancelGainMatch() override;
   float GainMatchProgress() const override { return match_progress_; }
   GainMatchResult LastGainMatch() const override { return last_match_; }
+  MatchCurves Match() const override;
+  void SetMatch(int band, const MatchCurve& curve) override;
 
   // Edits from the UI (controls and EditorModel) are recorded for undo.
   void BeginInformHostOfParamChangeFromUI(int param_index) override;
@@ -121,6 +123,8 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
   std::array<std::vector<float>, 7> scratch_;
   std::atomic<bool> params_dirty_{true};
   LookaheadGate lookahead_gate_;  // Audio thread.
+  MatchCurves audio_match_{};        // Audio thread: the engine's curves,
+  unsigned audio_match_epoch_ = ~0u;  // as of this match_epoch_.
   bool mono_output_ = false;
   bool host_bypassed_ = false;  // The host's bypass (audio thread).
   // Bypass or a listen mode is on, which holds Gain Match (audio thread).
@@ -164,13 +168,18 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
   mutable std::mutex preset_mutex_;
   PresetRef current_preset_;
   AbState compare_;
+  // The bands' Match curves, also guarded by preset_mutex_; bumped on every
+  // change, for the audio thread's copy.
+  MatchCurves match_{};
+  std::atomic<unsigned> match_epoch_{0};
   std::atomic<bool> state_restored_{false};
   // Bumped on every parameter change (any thread).
   std::atomic<unsigned> param_epoch_{0};
 
   // UI thread.
   PresetLibrary presets_;
-  std::optional<ParamValues> preset_values_;  // The current preset's.
+  std::optional<ParamValues> preset_values_;  // The current preset's,
+  MatchCurves preset_match_{};               // and its curves.
   PresetRef preset_values_ref_;
   unsigned modified_epoch_ = ~0u;
   bool modified_ = false;

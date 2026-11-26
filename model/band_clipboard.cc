@@ -2,8 +2,10 @@
 
 namespace eeq {
 
-BandClip CopyBand(const ParamValues& values, int band) {
+BandClip CopyBand(const ParamValues& values, int band,
+                  const MatchCurves* match) {
   BandClip clip;
+  if (match) clip.match = (*match)[band];
   for (int f = 0; f < kNumBandFields; ++f) {
     clip.fields[f] = values[BandParamId(band, static_cast<BandField>(f))];
   }
@@ -29,7 +31,10 @@ bool SectionHas(BandSection section, BandField field) {
 }
 
 void PasteBand(const BandClip& clip, BandSection section, int band,
-               ParamValues& values) {
+               ParamValues& values, MatchCurves* match) {
+  if (match && SectionHas(section, BandField::kType)) {
+    (*match)[band] = clip.match;
+  }
   for (int f = 0; f < kNumBandFields; ++f) {
     const auto field = static_cast<BandField>(f);
     if (SectionHas(section, field)) {

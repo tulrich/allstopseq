@@ -125,7 +125,7 @@ std::vector<ParamSpec> MakeTable() {
         Enum(k + "type", n + "Type", g, static_cast<int>(d.type),
              {"Peak", "Low Shelf", "High Shelf", "Band Shelf", "LP", "HP",
               "Notch", "BP", "Tilt", "Fletcher-Munson", "Vowel", "Vintage Low",
-              "Vintage High", "Comb", "Vocoder", "Gain"});
+              "Vintage High", "Comb", "Vocoder", "Gain", "Match"});
     at(BandField::kX) = SlotParam(k + "x", n + "Freq", g);
     at(BandField::kX).default_value =
         SlotFromPhysical(*SlotMappingFor(d.type, Slot::kX), d.hz);
@@ -269,8 +269,12 @@ std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& v,
                                                    int band, int slot,
                                                    int group) {
   const bool a = slot == 0;
-  const bool vocoder = BandTypeOf(v, band) == BandType::kVocoder;
-  const DynTarget target = vocoder ? DynTarget::kShape : DynTarget::kGain;
+  const BandType type = BandTypeOf(v, band);
+  const bool vocoder = type == BandType::kVocoder;
+  // A Match band's amount eases off as the group fires.
+  const bool match = type == BandType::kMatch;
+  const DynTarget target =
+      vocoder || match ? DynTarget::kShape : DynTarget::kGain;
   const int target_id =
       BandParamId(band, a ? BandField::kDynTarget : BandField::kDynBTarget);
   const double targets =
@@ -282,6 +286,7 @@ std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& v,
       {target_id, static_cast<int>(target) / targets},
       {BandParamId(band, a ? BandField::kDynRange : BandField::kDynBRange),
        vocoder ? SlotFromPhysical(DynRangeMapping(target), 100.0)
+       : match ? SlotFromPhysical(DynRangeMapping(target), -100.0)
                : kSlotDefault},
   }};
 }

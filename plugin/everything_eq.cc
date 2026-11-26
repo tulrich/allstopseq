@@ -283,12 +283,18 @@ void EverythingEq::SwitchCompare() {
   {
     std::lock_guard<std::mutex> lock(preset_mutex_);
     PresetRef next_preset = current_preset_;
+    MatchCurves next_match = match_;
     if (compare_.other) {
       next = *compare_.other;
       next_preset = compare_.other_preset;
+      next_match = compare_.other_match;
     }
     compare_.other = current;
     compare_.other_preset = current_preset_;
+    compare_.other_match = match_;
+    match_ = next_match;
+    ++match_epoch_;
+    ++param_epoch_;
     compare_.active ^= 1;
     current_preset_ = next_preset;
   }
@@ -307,7 +313,23 @@ void EverythingEq::CopyCompare() {
   std::lock_guard<std::mutex> lock(preset_mutex_);
   compare_.other = current;
   compare_.other_preset = current_preset_;
+  compare_.other_match = match_;
   other_undo_.Clear();
+}
+
+MatchCurves EverythingEq::Match() const {
+  std::lock_guard<std::mutex> lock(preset_mutex_);
+  return match_;
+}
+
+void EverythingEq::SetMatch(int band, const MatchCurve& curve) {
+  if (band < 0 || band >= kNumBands) return;
+  {
+    std::lock_guard<std::mutex> lock(preset_mutex_);
+    match_[band] = curve;
+    ++match_epoch_;
+  }
+  ++param_epoch_;  // For PresetModified().
 }
 
 void EverythingEq::RefreshPresets() {
@@ -330,7 +352,7 @@ bool EverythingEq::PresetModified() {
   const PresetRef ref = CurrentPreset();
   if (ref.name.empty()) return false;
   if (!preset_values_ || !(preset_values_ref_ == ref)) {
-    preset_values_ = presets_.Load(presets_.Find(ref));
+    preset_values_ = presets_.Load(presets_.Find(ref), nullptr, &preset_match_);
     preset_values_ref_ = ref;
     modified_epoch_ = ~0u;
   }
@@ -338,16 +360,24 @@ bool EverythingEq::PresetModified() {
   const unsigned epoch = param_epoch_.load(std::memory_order_relaxed);
   if (epoch != modified_epoch_) {
     modified_epoch_ = epoch;
-    modified_ = !ValuesMatch(CurrentValues(), *preset_values_);
+    modified_ = !ValuesMatch(CurrentValues(), *preset_values_) ||
+                !(Match() == preset_match_);
   }
   return modified_;
 }
 
 bool EverythingEq::LoadPreset(int index, std::string* error) {
   SyncUiState();
-  const std::optional<ParamValues> values = presets_.Load(index, error);
+  MatchCurves match{};
+  const std::optional<ParamValues> values = presets_.Load(index, error, &match);
   if (!values) return false;
   ApplyValues(*values);
+  {
+    std::lock_guard<std::mutex> lock(preset_mutex_);
+    match_ = match;
+    ++match_epoch_;
+  }
+  preset_match_ = match;
   SetCurrentPreset(presets_.Ref(index));
   preset_values_ = values;
   preset_values_ref_ = presets_.Ref(index);
@@ -357,7 +387,8 @@ bool EverythingEq::LoadPreset(int index, std::string* error) {
 
 bool EverythingEq::SavePreset(std::string_view name, std::string* error) {
   SyncUiState();
-  const int index = presets_.Save(name, CurrentValues(), error);
+  const MatchCurves match = Match();
+  const int index = presets_.Save(name, CurrentValues(), error, &match);
   if (index < 0) return false;
   SetCurrentPreset(presets_.Ref(index));
   preset_values_.reset();
@@ -449,7 +480,8 @@ void EverythingEq::MakeFactoryPresets() {
   for (const Preset& preset : FactoryPresets()) {
     iplug::IByteChunk chunk;
     chunk.PutStr(eeq::SerializeState(ValuesFromEngineParams(preset.params),
-                                     {preset.name, false})
+                                     {preset.name, false}, {},
+                                     &preset.params.match)
                      .c_str());
     MakePresetFromChunk(preset.name.c_str(), chunk);
   }
@@ -478,7 +510,8 @@ void EverythingEq::UpdateLatency() {
 bool EverythingEq::SerializeState(iplug::IByteChunk& chunk) const {
   const ParamValues values = CurrentValues();
   std::lock_guard<std::mutex> lock(preset_mutex_);
-  chunk.PutStr(eeq::SerializeState(values, current_preset_, compare_).c_str());
+  chunk.PutStr(
+      eeq::SerializeState(values, current_preset_, compare_, &match_).c_str());
   return true;
 }
 
@@ -489,12 +522,16 @@ int EverythingEq::UnserializeState(const iplug::IByteChunk& chunk,
   if (end_pos < 0) return -1;
   PresetRef preset;
   std::optional<AbState> compare;
+  MatchCurves match{};
   const std::optional<ParamValues> values =
-      DeserializeState(text.Get(), &preset, &compare);
+      DeserializeState(text.Get(), &preset, &compare, &match);
   if (!values) return -1;
   {
     std::lock_guard<std::mutex> lock(preset_mutex_);
     current_preset_ = preset;
+    match_ = match;
+    ++match_epoch_;
+    ++param_epoch_;
     // A state without a comparison (e.g. a preset) loads into the active
     // slot and leaves the other one alone.
     if (compare) compare_ = *compare;
@@ -696,8 +733,18 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     host_bypassed_ = GetBypassed();
     params_dirty_ = true;
   }
+  // New Match curves: copied when the UI isn't holding them (else next
+  // block).
+  const unsigned match_epoch = match_epoch_.load(std::memory_order_acquire);
+  if (match_epoch != audio_match_epoch_ && preset_mutex_.try_lock()) {
+    audio_match_ = match_;
+    audio_match_epoch_ = match_epoch;
+    preset_mutex_.unlock();
+    params_dirty_ = true;
+  }
   if (params_dirty_.exchange(false)) {
     EngineParams params = BuildEngineParams(CurrentValues(), mono_output_);
+    params.match = audio_match_;
     params.global.lookahead_ms = lookahead;
     params.global.bypass = params.global.bypass || host_bypassed_;
     engine_.SetParams(params);

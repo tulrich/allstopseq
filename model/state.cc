@@ -3,6 +3,8 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "model/engine_params_json.h"
+
 namespace eeq {
 namespace {
 
@@ -58,21 +60,49 @@ PresetRef ReadPreset(const nlohmann::json& j) {
   return preset;
 }
 
+// Omitted when no band has a curve.
+void PutMatch(const MatchCurves& match, nlohmann::json& j) {
+  nlohmann::json m = nlohmann::json::object();
+  for (int b = 0; b < kNumBands; ++b) {
+    if (match[b].loaded()) {
+      m["band" + std::to_string(b + 1)] = MatchCurveToJson(match[b]);
+    }
+  }
+  if (!m.empty()) j["match"] = std::move(m);
+}
+
+// Bad curves are dropped.
+MatchCurves ReadMatch(const nlohmann::json& j) {
+  MatchCurves match{};
+  const auto it = j.find("match");
+  if (it == j.end() || !it->is_object()) return match;
+  for (int b = 0; b < kNumBands; ++b) {
+    const auto c = it->find("band" + std::to_string(b + 1));
+    if (c == it->end()) continue;
+    if (std::optional<MatchCurve> curve = MatchCurveFromJson(*c)) {
+      match[b] = *curve;
+    }
+  }
+  return match;
+}
+
 }  // namespace
 
 std::string SerializeState(const ParamValues& values, const PresetRef& preset,
-                           const AbState& compare) {
+                           const AbState& compare, const MatchCurves* match) {
   nlohmann::json j;
   j["format"] = kStateFormat;
   j["version"] = kStateVersion;
   j["params"] = ParamsJson(values);
   PutPreset(preset, j);
+  if (match) PutMatch(*match, j);
   if (compare.active != 0 || compare.other) {
     nlohmann::json c;
     c["active"] = compare.active;
     if (compare.other) {
       c["params"] = ParamsJson(*compare.other);
       PutPreset(compare.other_preset, c);
+      PutMatch(compare.other_match, c);
     }
     j["compare"] = std::move(c);
   }
@@ -81,7 +111,8 @@ std::string SerializeState(const ParamValues& values, const PresetRef& preset,
 
 std::optional<ParamValues> DeserializeState(std::string_view data,
                                             PresetRef* preset,
-                                            std::optional<AbState>* compare) {
+                                            std::optional<AbState>* compare,
+                                            MatchCurves* match) {
   nlohmann::json j = nlohmann::json::parse(data, nullptr,
                                            /*allow_exceptions=*/false);
   if (!j.is_object() || j.value("format", "") != kStateFormat ||
@@ -94,6 +125,7 @@ std::optional<ParamValues> DeserializeState(std::string_view data,
   MigrateState(version, params);
   const ParamValues values = ReadParams(params);
   if (preset) *preset = ReadPreset(j);
+  if (match) *match = ReadMatch(j);
   if (compare) {
     compare->reset();
     const auto it = j.find("compare");
@@ -109,6 +141,7 @@ std::optional<ParamValues> DeserializeState(std::string_view data,
         MigrateState(version, *other);
         c.other = ReadParams(*other);
         c.other_preset = ReadPreset(*it);
+        c.other_match = ReadMatch(*it);
       }
       *compare = std::move(c);
     }

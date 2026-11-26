@@ -23,8 +23,10 @@ void Engine::Prepare(double sample_rate) {
       static_cast<int>(std::ceil(kMaxLookaheadMs * fs_ / 1000.0));
   for (DelayLine& d : delay_) d.Prepare(max_delay);
   for (BandSlot& s : slots_) s.Prepare(fs_);
+  for (MatchDesigner& m : match_designers_) m.Prepare(fs_);
   for (DynamicsGroup& g : groups_) g.Prepare(fs_);
   PrepareVocoderTables();
+  PrepareMatchTables();
   prepared_ = true;
   params_dirty_ = true;
   Reset();
@@ -153,6 +155,27 @@ void Engine::ControlUpdate(bool snap_now) {
       continue;
     }
     vocoder_shapes_[b] = VocoderShape{};
+    if (type == BandType::kMatch) {
+      // One design for both channels (the curve is mono), from their mean
+      // controls.
+      const ResolvedBand m =
+          ResolveBand(bp, 0.5 * (dyn_a[0] + dyn_a[1]),
+                      0.5 * (dyn_b[0] + dyn_b[1]), scale);
+      const MatchCurve& curve = params_.match[b];
+      MatchDesigner& designer = match_designers_[b];
+      const bool entering = slots_[b].type() != type || snap_now;
+      if (!curve.loaded()) {
+        designer.Prepare(fs_);  // Redesign once one is loaded.
+        if (entering || slots_[b].design(0).topology !=
+                            BandTopology::kPassthrough) {
+          slots_[b].UpdateDesign(type, BandDesign{}, snap_now);
+        }
+      } else if (designer.Update(curve, m.x, m.y, m.z, m.makeup_db) ||
+                 entering) {
+        slots_[b].UpdateDesign(type, designer.design(), snap_now);
+      }
+      continue;
+    }
     slots_[b].Update(type, r, snap_now);
   }
 }

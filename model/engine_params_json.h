@@ -2,6 +2,7 @@
 #define EVERYTHINGEQ_MODEL_ENGINE_PARAMS_JSON_H_
 
 #include <nlohmann/json.hpp>
+#include <optional>
 
 #include "dsp/engine/params.h"
 
@@ -25,6 +26,12 @@ EngineParams ParseEngineParams(const nlohmann::json& j);
 
 // Writes every non-default field; unused trailing groups are omitted.
 nlohmann::json EngineParamsToJson(const EngineParams& params);
+
+// A band's Match curve: {"name": "...", "db": [kMatchBands numbers]}, the
+// "match" key of a band.  Reading fits the curve (FitMatch); it returns
+// nullopt for anything else.
+nlohmann::json MatchCurveToJson(const MatchCurve& curve);
+std::optional<MatchCurve> MatchCurveFromJson(const nlohmann::json& j);
 
 }  // namespace eeq
 

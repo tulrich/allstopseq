@@ -47,14 +47,15 @@ class PresetLibrary {
   PresetRef Ref(int index) const;
 
   // The host parameter values of an entry (nullopt if a user file can't be
-  // read).
-  std::optional<ParamValues> Load(int index,
-                                  std::string* error = nullptr) const;
+  // read), and its Match curves into *match if given.
+  std::optional<ParamValues> Load(int index, std::string* error = nullptr,
+                                  MatchCurves* match = nullptr) const;
 
-  // Saves `values` as a user preset (replacing a user preset of the same
-  // name) and refreshes.  Returns the new entry's index, or -1.
+  // Saves `values` (and `match`, if given) as a user preset (replacing a
+  // user preset of the same name) and refreshes.  Returns the new entry's
+  // index, or -1.
   int Save(std::string_view name, const ParamValues& values,
-           std::string* error = nullptr);
+           std::string* error = nullptr, const MatchCurves* match = nullptr);
   // Renames a user preset (its file and the name inside it).  Returns the
   // entry's new index, or -1.
   int Rename(int index, std::string_view new_name,

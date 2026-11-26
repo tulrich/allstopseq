@@ -17,19 +17,23 @@ enum class BandSection {
   kDynamics,  // Dyn A and Dyn B (group, target, range) and Dyn Makeup.
 };
 
-// A copied band's host values (plain, with slots normalized).
+// A copied band's host values (plain, with slots normalized) and its Match
+// curve.
 struct BandClip {
   std::array<double, kNumBandFields> fields{};
+  MatchCurve match{};
 };
 
-BandClip CopyBand(const ParamValues& values, int band);
+BandClip CopyBand(const ParamValues& values, int band,
+                  const MatchCurves* match = nullptr);
 
 // Whether a paste of `section` carries `field`.
 bool SectionHas(BandSection section, BandField field);
 
-// Writes the clip's `section` fields into `band` of `values`.
+// Writes the clip's `section` fields into `band` of `values`, and its curve
+// into `match` (if given) with kAll and kShape.
 void PasteBand(const BandClip& clip, BandSection section, int band,
-               ParamValues& values);
+               ParamValues& values, MatchCurves* match = nullptr);
 
 }  // namespace eeq
 

@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "Controls/ICornerResizerControl.h"
 #include "IControl.h"
@@ -123,6 +124,93 @@ class TextButton final : public iplug::igraphics::IControl {
   std::function<void()> on_click_;
   Style style_;
   bool on_ = false;
+};
+
+// A "LABEL [ text ▾ ]" field that opens a menu of actions (e.g. a Match
+// band's curve: load, load inverted, clear).  on_choose gets the item.
+class MenuButton final : public iplug::igraphics::IControl {
+ public:
+  MenuButton(const iplug::igraphics::IRECT& bounds, std::string label,
+             float label_width, std::vector<std::string> items,
+             std::function<void(int)> on_choose)
+      : IControl(bounds),
+        label_(std::move(label)),
+        label_width_(label_width),
+        items_(std::move(items)),
+        on_choose_(std::move(on_choose)),
+        menu_("") {
+    // A quick second click arrives as a double-click; count it as a click.
+    mDblAsSingleClick = true;
+  }
+
+  void SetText(const std::string& text) {
+    if (text != text_) {
+      text_ = text;
+      SetDirty(false);
+    }
+  }
+
+  void Draw(iplug::igraphics::IGraphics& g) override {
+    namespace ig = iplug::igraphics;
+    const ig::IRECT box = mRECT.GetReducedFromLeft(label_width_);
+    g.DrawText(theme::Text(theme::kSmall, theme::kTextDim), label_.c_str(),
+               mRECT.GetFromLeft(label_width_));
+    g.FillRoundRect(mMouseIsOver ? theme::kPanelRaised : theme::kPanel, box,
+                    3.f);
+    g.DrawRoundRect(theme::kBorder, box, 3.f);
+    const float x = box.R - 9.f, y = box.MH();
+    g.FillTriangle(theme::kTextDim, x - 3.f, y - 1.5f, x + 3.f, y - 1.5f, x,
+                   y + 2.f);
+    const ig::IRECT text_rect = box.GetPadded(-6.f).GetReducedFromRight(8.f);
+    const ig::IText text = theme::Text(theme::kValue);
+    // Shortened with an ellipsis to fit.
+    std::string shown = text_;
+    ig::IRECT measured;
+    while (shown.size() > 1 &&
+           g.MeasureText(text, (shown + "\xe2\x80\xa6").c_str(), measured) >
+               text_rect.W()) {
+      shown.pop_back();
+      while (!shown.empty() &&
+             (static_cast<unsigned char>(shown.back()) & 0xC0) == 0x80)
+        shown.pop_back();
+      if (!shown.empty() &&
+          (static_cast<unsigned char>(shown.back()) & 0xC0) == 0xC0)
+        shown.pop_back();
+    }
+    if (shown != text_) shown += "\xe2\x80\xa6";
+    g.DrawText(text, shown.c_str(), text_rect);
+  }
+
+  void OnMouseDown(float, float, const iplug::igraphics::IMouseMod&) override {
+    menu_.Clear();
+    for (const std::string& item : items_) menu_.AddItem(item.c_str());
+    GetUI()->CreatePopupMenu(*this, menu_,
+                             mRECT.GetReducedFromLeft(label_width_));
+  }
+
+  void OnPopupMenuSelection(iplug::igraphics::IPopupMenu* menu,
+                            int) override {
+    if (!menu || menu->GetChosenItemIdx() < 0) return;
+    if (on_choose_) on_choose_(menu->GetChosenItemIdx());
+  }
+
+  void OnMouseOver(float x, float y,
+                   const iplug::igraphics::IMouseMod& mod) override {
+    IControl::OnMouseOver(x, y, mod);
+    SetDirty(false);
+  }
+  void OnMouseOut() override {
+    IControl::OnMouseOut();
+    SetDirty(false);
+  }
+
+ private:
+  std::string label_;
+  float label_width_;
+  std::vector<std::string> items_;
+  std::function<void(int)> on_choose_;
+  std::string text_;
+  iplug::igraphics::IPopupMenu menu_;
 };
 
 // A foldable section title in the dynamics panel: click to fold or unfold.

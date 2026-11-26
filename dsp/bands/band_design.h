@@ -20,8 +20,8 @@ enum class BandTopology {
   kComb,
 };
 
-// The most SVF cells a band runs (a Vocoder's bank).
-inline constexpr int kMaxBandCells = 16;
+// The most SVF cells a band runs (a Match band's bank).
+inline constexpr int kMaxBandCells = kMatchBands;
 
 // Stateless description of one band (one channel's coefficients).
 struct BandDesign {

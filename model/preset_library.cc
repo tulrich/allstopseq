@@ -111,17 +111,20 @@ PresetRef PresetLibrary::Ref(int index) const {
   return {entries_[index].name, entries_[index].user};
 }
 
-std::optional<ParamValues> PresetLibrary::Load(int index,
-                                               std::string* error) const {
+std::optional<ParamValues> PresetLibrary::Load(int index, std::string* error,
+                                               MatchCurves* match) const {
   if (index < 0 || index >= static_cast<int>(entries_.size())) {
     SetError(error, "no such preset");
     return std::nullopt;
   }
   if (index < num_factory_) {
-    return ValuesFromEngineParams(FactoryPresets()[index].params);
+    const EngineParams& p = FactoryPresets()[index].params;
+    if (match) *match = p.match;
+    return ValuesFromEngineParams(p);
   }
   const std::optional<Preset> p = LoadPresetFile(entries_[index].path, error);
   if (!p) return std::nullopt;
+  if (match) *match = p->params.match;
   return ValuesFromEngineParams(p->params);
 }
 
@@ -130,7 +133,7 @@ std::filesystem::path PresetLibrary::PathFor(std::string_view name) const {
 }
 
 int PresetLibrary::Save(std::string_view name, const ParamValues& values,
-                        std::string* error) {
+                        std::string* error, const MatchCurves* match) {
   const std::string clean = CleanPresetName(name);
   if (clean.empty()) {
     SetError(error, "empty preset name");
@@ -141,8 +144,9 @@ int PresetLibrary::Save(std::string_view name, const ParamValues& values,
   std::filesystem::path path = PathFor(clean);
   const int existing = Find({clean, true});
   if (existing >= 0) path = entries_[existing].path;
-  if (!SavePresetFile(
-          path, {clean, BuildEngineParams(values, /*mono_output=*/false)})) {
+  Preset preset{clean, BuildEngineParams(values, /*mono_output=*/false)};
+  if (match) preset.params.match = *match;
+  if (!SavePresetFile(path, preset)) {
     SetError(error, "cannot write " + path.string());
     return -1;
   }

@@ -27,7 +27,7 @@
 #include "model/engine_params_json.h"
 #include "model/presets.h"
 #include "tools/render/signals.h"
-#include "tools/render/wav.h"
+#include "model/wav.h"
 
 namespace eeq {
 

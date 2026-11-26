@@ -250,6 +250,9 @@ BandDesign DesignBand(BandType type, double x, double y, double z, int option,
     case BandType::kVocoder:
       // Flat until the engine supplies the source's shape.
       return DesignVocoder(x, y, VocoderShape{}, fs);
+    case BandType::kMatch:
+      // Flat without its curve (DesignMatch).
+      return {};
   }
   return {};
 }
@@ -336,6 +339,7 @@ DetectorDesign DesignDetector(BandType type, double x, double z, double fs) {
     case BandType::kFletcherMunson:
     case BandType::kComb:
     case BandType::kVocoder:
+    case BandType::kMatch:
       break;
   }
   return d;

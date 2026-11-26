@@ -14,7 +14,7 @@
 #include "dsp/bands/vowel.h"
 #include "dsp/common/math.h"
 #include "dsp/svf/svf.h"
-#include "tools/render/wav.h"
+#include "model/wav.h"
 
 namespace signals {
 

@@ -11,6 +11,7 @@
 
 #include "IControls.h"
 #include "model/band_clipboard.h"
+#include "model/match_curve.h"
 #include "model/slot_mapping.h"
 #include "plugin/ui/band_ribbon.h"
 #include "plugin/ui/choice_field.h"
@@ -95,7 +96,8 @@ Editor::Editor(ig::IGraphics& graphics, EditorModel& model)
 void Editor::BuildTop() {
   BandRibbon::Actions actions;
   actions.copy = [this](int band) {
-    Clipboard() = CopyBand(model_.Values(), band);
+    const MatchCurves match = model_.Match();
+    Clipboard() = CopyBand(model_.Values(), band, &match);
   };
   actions.can_paste = [] { return Clipboard().has_value(); };
   actions.paste = [this](int section, const std::vector<int>& bands) {
@@ -147,6 +149,22 @@ void Editor::BuildStrip() {
   chan_field_ = AddBandField(BandField::kChan, "CHAN", 62.f, kField);
   chan_field_->SetTooltip("Which channels the band processes.");
   option_field_ = AddBandField(BandField::kOption, "OPTION", 62.f, kField);
+  curve_button_ = new MenuButton(
+      ig::IRECT(), "CURVE", 62.f,
+      {"Load Curve...", "Load Inverted (Correction)...", "Clear"},
+      [this](int item) {
+        const int band = std::max(0, model_.SelectedBand());
+        if (item == 2) {
+          model_.SetMatch(band, MatchCurve{});
+        } else {
+          LoadCurve(band, item == 1);
+        }
+      });
+  curve_button_->SetTooltip(
+      "The response this Match band imposes: an impulse response (.wav) or "
+      "a measurement (frequency / dB text, e.g. from REW), smoothed to 1/6 "
+      "octave. Inverted turns a measurement into its correction.");
+  graphics_.AttachControl(curve_button_);
   bypass_field_ = AddBandField(BandField::kBypass, "BYP", 0.f, kToggle);
   solo_field_ = AddBandField(BandField::kSolo, "SOLO", 0.f, kToggle);
   dials_[0] = AddBandField(BandField::kX, "FREQ", 0.f, kDial);
@@ -170,7 +188,8 @@ void Editor::BuildStrip() {
     c.target_menu->SetTooltip(
         "What the group moves: Gain (dB), Freq (octaves), Morph (Vowel "
         "morph; width for Band Shelf and Tilt) or Shape (a Vocoder's shape, "
-        "from a Spectrum group; Range is the Amount, negative inverts).");
+        "from a Spectrum group, or a Match band's amount; Range is the "
+        "Amount, negative inverts).");
     c.range_dial = AddBandField(
         a ? BandField::kDynRange : BandField::kDynBRange, "RANGE", 0.f, kDial);
     c.range_dial->SetTooltip(
@@ -426,11 +445,40 @@ void Editor::LayoutStrip() {
   Place(type_field_, show, Row(info, 0, kTop));
   const ig::IRECT routing_row = Row(info, 1, kTop);
   Place(chan_field_, show && !s.compact, routing_row);
-  Place(option_field_, show, Row(info, s.compact ? 1 : 2, kTop));
+  option_rect_ = Row(info, s.compact ? 1 : 2, kTop);
+  Place(option_field_, show && !option_row_match_, option_rect_);
+  Place(curve_button_, show && option_row_match_, option_rect_);
   const ig::IRECT toggles = Row(info, s.compact ? 2 : 3, kTop);
   Place(bypass_field_, show, toggles.GetGridCell(0, 1, 2).GetHPadded(-1.f));
   Place(solo_field_, show, toggles.GetGridCell(1, 1, 2).GetHPadded(-1.f));
   for (int i = 0; i < 3; ++i) Place(dials_[i], show, ToIRECT(s.dials[i]));
+}
+
+void Editor::PlaceOptionRow(BandType type) {
+  option_row_match_ = type == BandType::kMatch;
+  const bool show = layout_.show_strip;
+  Place(option_field_, show && !option_row_match_, option_rect_);
+  Place(curve_button_, show && option_row_match_, option_rect_);
+}
+
+void Editor::LoadCurve(int band, bool invert) {
+  WDL_String file;
+  WDL_String dir = curve_dir_;
+  graphics_.PromptForFile(
+      file, dir, ig::EFileAction::Open, "wav wave txt frd csv",
+      [this, band, invert](const WDL_String& chosen, const WDL_String& path) {
+        if (!chosen.GetLength()) return;  // Cancelled.
+        curve_dir_ = path;
+        std::string error;
+        const std::optional<MatchCurve> curve =
+            LoadMatchFile(chosen.Get(), invert, &error);
+        if (!curve) {
+          graphics_.ShowMessageBox(("Can't load the curve: " + error).c_str(),
+                                   "Everything EQ", ig::kMB_OK);
+          return;
+        }
+        model_.SetMatch(band, *curve);
+      });
 }
 
 void Editor::Connect(int slot) {
@@ -607,7 +655,9 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
 }
 
 bool Editor::CopySelectedBand() {
-  Clipboard() = CopyBand(model_.Values(), std::max(0, model_.SelectedBand()));
+  const MatchCurves match = model_.Match();
+  Clipboard() =
+      CopyBand(model_.Values(), std::max(0, model_.SelectedBand()), &match);
   return true;
 }
 
@@ -620,10 +670,15 @@ bool Editor::PasteToSelection() {
 void Editor::PasteBands(int section, const std::vector<int>& bands) {
   if (!Clipboard() || bands.empty()) return;
   ParamValues v = model_.Values();
+  const MatchCurves before = model_.Match();
+  MatchCurves match = before;
   for (int b : bands) {
-    PasteBand(*Clipboard(), static_cast<BandSection>(section), b, v);
+    PasteBand(*Clipboard(), static_cast<BandSection>(section), b, v, &match);
   }
-  model_.SetValuesGesture(v);  // One undo step.
+  model_.SetValuesGesture(v);  // One undo step (the curves aren't undone).
+  for (int b : bands) {
+    if (!(match[b] == before[b])) model_.SetMatch(b, match[b]);
+  }
 }
 
 void Editor::SelectGroup(int group) {
@@ -677,6 +732,11 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
   }
   const auto type =
       static_cast<BandType>(Int(v[BandParamId(band, BandField::kType)]));
+  if ((type == BandType::kMatch) != option_row_match_) PlaceOptionRow(type);
+  if (option_row_match_) {
+    const MatchCurve curve = model_.Match()[band];
+    curve_button_->SetText(curve.loaded() ? curve.name.data() : "Load...");
+  }
   const int group = Int(v[BandParamId(band, BandField::kDynGroup)]);
   const auto target =
       static_cast<DynTarget>(Int(v[BandParamId(band, BandField::kDynTarget)]));
@@ -749,11 +809,13 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
   // single value (the graph shows it).
   const BandLive live = model_.LiveBandState()[band];
   std::string now_a, now_b;
-  if (range != 0.0 && target != DynTarget::kShape) {
+  // A Match band's Shape is its amount.
+  const bool match = type == BandType::kMatch;
+  if (range != 0.0 && (target != DynTarget::kShape || match)) {
     now_a =
         FormatSlotValue(range_mapping, live.control[0] * range * scale(target));
   }
-  if (range_b != 0.0 && target_b != DynTarget::kShape) {
+  if (range_b != 0.0 && (target_b != DynTarget::kShape || match)) {
     now_b = FormatSlotValue(range_b_mapping,
                             live.control[1] * range_b * scale(target_b));
   }

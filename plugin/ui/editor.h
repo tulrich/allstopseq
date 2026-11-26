@@ -27,6 +27,7 @@ class ParamField;
 class PresetBar;
 class RoutingMap;
 class SectionHeader;
+class MenuButton;
 class StripPanel;
 class TextButton;
 
@@ -101,6 +102,11 @@ class Editor {
   void Connect(int slot);
 
   void UpdateBandEditor(const ParamValues& v);
+  // A Match band shows its curve where other types show their Option.
+  void PlaceOptionRow(BandType type);
+  // Asks for a curve file and loads it into `band` (PLAN.md Phase 2 item
+  // 11).
+  void LoadCurve(int band, bool invert);
   void UpdateDynamicsPanel(const ParamValues& v);
   std::string Display(int param_id) const;
   // The folded Trigger section's summary: the threshold (or rise), then the
@@ -137,6 +143,10 @@ class Editor {
   ParamField* type_field_ = nullptr;
   ParamField* chan_field_ = nullptr;
   ParamField* option_field_ = nullptr;
+  MenuButton* curve_button_ = nullptr;
+  iplug::igraphics::IRECT option_rect_;
+  bool option_row_match_ = false;
+  WDL_String curve_dir_;  // Where the last curve came from.
   ParamField* bypass_field_ = nullptr;
   ParamField* solo_field_ = nullptr;
   std::array<ParamField*, 3> dials_{};

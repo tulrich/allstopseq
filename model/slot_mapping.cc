@@ -33,6 +33,8 @@ constexpr SlotMapping kCombFreq{kCombMinHz, 220.0,  kCombMaxHz,
 constexpr SlotMapping kCombQ{kCombMinQ, 20.0, kCombMaxQ, true, "Q", ""};
 constexpr SlotMapping kVocoderShift{0.5, 1.0, 2.0, true, "Shift", "x"};
 constexpr SlotMapping kVocoderRange{6.0, 24.0, 60.0, true, "Range", "dB"};
+constexpr SlotMapping kMatchAmount{-100.0, 100.0, 200.0, false, "Amount", "%"};
+constexpr SlotMapping kMatchBoost{0.0, 12.0, 30.0, false, "Max Boost", "dB"};
 
 double Lerp(double a, double b, double t, bool log) {
   return log ? a * std::pow(b / a, t) : a + (b - a) * t;
@@ -96,6 +98,10 @@ std::optional<SlotMapping> SlotMappingFor(BandType type, Slot slot) {
       if (slot == Slot::kX) return kVocoderShift;
       if (slot == Slot::kY) return kGain;
       return kVocoderRange;
+    case BandType::kMatch:
+      if (slot == Slot::kX) return kVocoderShift;
+      if (slot == Slot::kY) return kMatchAmount;
+      return kMatchBoost;
     case BandType::kOff:
       return std::nullopt;
   }

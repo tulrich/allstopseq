@@ -23,6 +23,7 @@ bool HasGain(BandType t) {
     case BandType::kVintageHigh:
     case BandType::kComb:
     case BandType::kVocoder:
+    case BandType::kMatch:
       return true;
     default:
       return false;
@@ -53,6 +54,13 @@ namespace {
 double ApplyModulation(BandType type, DynTarget target, double mod,
                        ResolvedBand& rb) {
   if (mod == 0.0) return 0.0;
+  if (type == BandType::kMatch) {
+    // Gain moves its level; Shape its amount (%).
+    if (target == DynTarget::kGain) rb.makeup_db += mod;
+    if (target == DynTarget::kShape) rb.y += mod;
+    if (target == DynTarget::kFreq) rb.x *= std::exp2(mod);
+    return 0.0;
+  }
   switch (target) {
     case DynTarget::kGain:
       if (HasGain(type)) {
@@ -86,6 +94,7 @@ double BandCenterHz(const BandParams& bp) {
     case BandType::kVowel:
       return VowelFormants(bp.x).hz[1] * bp.z;  // F2.
     case BandType::kVocoder:
+    case BandType::kMatch:
       return 1000.0 * bp.x;  // Its Shift, about the middle of the bank.
     default:
       return HasFreq(bp.type) ? bp.x : 1000.0;

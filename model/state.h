@@ -14,7 +14,10 @@ namespace eeq {
 //   {"format": "everythingeq-state", "version": 1,
 //    "params": {"band1.type": 1, "band1.x": 0.5, ...},
 //    "preset": {"name": "...", "user": false},   (optional)
-//    "compare": {"active": 1, "params": {...}, "preset": {...}}}   (optional)
+//    "compare": {"active": 1, "params": {...}, "preset": {...},
+//                "match": {...}},   (optional)
+//    "match": {"band3": {"name": "...", "db": [...]}}}   (optional)
+// "match" holds the bands' loaded Match curves (engine_params_json.h).
 // Parameters are keyed by their stable ParamSpec::key.  On load, unknown keys
 // are ignored, missing keys get defaults, values are sanitized, and older
 // versions go through MigrateState (no steps yet).  The output is
@@ -29,6 +32,7 @@ struct AbState {
   // The other slot, or nullopt until it's first used.
   std::optional<ParamValues> other;
   PresetRef other_preset;
+  MatchCurves other_match{};
 
   bool operator==(const AbState&) const = default;
 };
@@ -37,15 +41,17 @@ struct AbState {
 // The comparison is omitted while it's unused (A active, B empty).
 std::string SerializeState(const ParamValues& values,
                            const PresetRef& preset = {},
-                           const AbState& compare = {});
+                           const AbState& compare = {},
+                           const MatchCurves* match = nullptr);
 
 // Returns nullopt if `data` is not a valid state (e.g. random bytes).  Sets
 // *preset (if given) to the saved preset reference, or clears it, and
 // *compare (if given) to the saved comparison, or nullopt when there is none
-// (e.g. a preset).
+// (e.g. a preset), and *match (if given) to the saved curves (none loaded
+// when there are none).
 std::optional<ParamValues> DeserializeState(
     std::string_view data, PresetRef* preset = nullptr,
-    std::optional<AbState>* compare = nullptr);
+    std::optional<AbState>* compare = nullptr, MatchCurves* match = nullptr);
 
 }  // namespace eeq
 

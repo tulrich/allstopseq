@@ -5,6 +5,7 @@
 
 #include "dsp/bands/band_design.h"
 #include "dsp/bands/band_processor.h"
+#include "dsp/bands/match.h"
 #include "dsp/common/math.h"
 
 namespace eeq {
@@ -61,9 +62,20 @@ void ComputeChainResponse(const EngineParams& params,
       control_b = std::clamp((*live)[b].control[1], -1.0, 1.0);
     }
     const ResolvedBand rb = ResolveBand(bp, control_a, control_b, scale);
-    design[b] = bp.type == BandType::kVocoder && live
-                    ? DesignVocoder(rb.x, rb.y, (*live)[b].shape, sample_rate)
-                    : DesignResolvedBand(bp.type, rb, sample_rate);
+    if (bp.type == BandType::kVocoder && live) {
+      design[b] = DesignVocoder(rb.x, rb.y, (*live)[b].shape, sample_rate);
+    } else if (bp.type == BandType::kMatch) {
+      // The engine designs it from the mean of the channels' controls, as
+      // here.
+      if (params.match[b].loaded()) {
+        design[b] = DesignMatch(params.match[b], rb.x, rb.y, rb.z,
+                                rb.makeup_db, sample_rate);
+      } else {
+        design[b] = {};
+      }
+    } else {
+      design[b] = DesignResolvedBand(bp.type, rb, sample_rate);
+    }
     if (bp.type == BandType::kComb) {
       ++combs;
       comb = b;

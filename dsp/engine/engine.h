@@ -4,6 +4,7 @@
 #include <array>
 
 #include "dsp/bands/band_processor.h"
+#include "dsp/bands/match.h"
 #include "dsp/bands/vocoder.h"
 #include "dsp/dynamics/dynamics_group.h"
 #include "dsp/engine/delay_line.h"
@@ -95,6 +96,7 @@ class Engine {
       followers_{};
   std::array<std::array<double, 2>, kNumBands> band_controls_{};
   std::array<VocoderShape, kNumBands> vocoder_shapes_{};
+  std::array<MatchDesigner, kNumBands> match_designers_{};
   std::array<DelayLine, kNumChannels> delay_{};
 
   // 1 while any band on the split side is on (else nothing is split off),

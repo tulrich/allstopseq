@@ -202,6 +202,17 @@ class BandRibbon final : public iplug::igraphics::IControl {
           bp.option = static_cast<int>(VowelWeighting::kFlat);
         }
         for (int i = 0; i < kIconPoints; ++i) {
+          if (bp.type == BandType::kMatch) {
+            // Stylized: a measured response, rolled off at both ends with
+            // fine ripple.
+            const double u = static_cast<double>(i) / (kIconPoints - 1);
+            c[t][i] = static_cast<float>(
+                -14.0 * std::pow(std::max(0.0, 0.25 - u) / 0.25, 2.0) -
+                14.0 * std::pow(std::max(0.0, u - 0.8) / 0.2, 2.0) +
+                3.0 * std::sin(2.0 * kPi * 7.0 * u) *
+                    std::sin(2.0 * kPi * 2.0 * u + 0.5));
+            continue;
+          }
           if (bp.type == BandType::kVocoder) {
             // Stylized: an uneven, voice-like envelope.
             const double u = static_cast<double>(i) / (kIconPoints - 1);

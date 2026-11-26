@@ -15,6 +15,7 @@ add_library(eeq_model STATIC
   band_clipboard.cc
   editor_layout.cc
   engine_params_json.cc
+  match_curve.cc
   param_table.cc
   preset_library.cc
   presets.cc

@@ -1,7 +1,8 @@
-#ifndef EVERYTHINGEQ_TOOLS_RENDER_WAV_H_
-#define EVERYTHINGEQ_TOOLS_RENDER_WAV_H_
+#ifndef EVERYTHINGEQ_MODEL_WAV_H_
+#define EVERYTHINGEQ_MODEL_WAV_H_
 
 #include <cstdint>
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -34,7 +35,9 @@ inline void Write(const std::string& path, const Audio& a) {
   }
 }
 
-// Reads PCM 16/24/32-bit or float32 WAV, mono or stereo (mono is duplicated).
+// Reads PCM 16/24/32-bit or float32 WAV, mono or stereo (mono is
+// duplicated).  Throws std::runtime_error for anything else, including
+// truncated files (a short data chunk is read as far as it goes).
 inline Audio Read(const std::string& path) {
   std::ifstream f(path, std::ios::binary);
   if (!f) throw std::runtime_error("cannot read " + path);
@@ -60,14 +63,23 @@ inline Audio Read(const std::string& path) {
   while (pos + 8 <= bytes.size()) {
     const uint32_t size = u32at(pos + 4);
     if (!std::memcmp(&bytes[pos], "fmt ", 4)) {
+      if (size < 16 || pos + 24 > bytes.size())
+        throw std::runtime_error(path + ": bad fmt chunk");
       format = u16at(pos + 8), channels = u16at(pos + 10),
       rate = u32at(pos + 12), bits = u16at(pos + 22);
-      if (format == 0xFFFE)
-        format = u16at(pos + 32);  // WAVE_FORMAT_EXTENSIBLE subformat
+      if (format == 0xFFFE) {  // WAVE_FORMAT_EXTENSIBLE subformat
+        if (size < 26 || pos + 34 > bytes.size())
+          throw std::runtime_error(path + ": bad fmt chunk");
+        format = u16at(pos + 32);
+      }
     } else if (!std::memcmp(&bytes[pos], "data", 4)) {
       if (channels < 1 || channels > 2)
         throw std::runtime_error(path + ": need mono or stereo");
-      const size_t bps = bits / 8, frames = size / (bps * channels);
+      if (rate == 0 || (bits != 16 && bits != 24 && bits != 32))
+        throw std::runtime_error(path + ": unsupported sample format");
+      const size_t bps = bits / 8;
+      const size_t available = std::min<size_t>(size, bytes.size() - pos - 8);
+      const size_t frames = available / (bps * channels);
       a.sample_rate = rate;
       a.l.resize(frames), a.r.resize(frames);
       for (size_t i = 0; i < frames; ++i) {
@@ -103,4 +115,4 @@ inline Audio Read(const std::string& path) {
 
 }  // namespace wav
 
-#endif  // EVERYTHINGEQ_TOOLS_RENDER_WAV_H_
+#endif  // EVERYTHINGEQ_MODEL_WAV_H_

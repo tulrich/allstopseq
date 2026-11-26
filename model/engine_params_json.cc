@@ -1,9 +1,12 @@
 #include "model/engine_params_json.h"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
+#include "dsp/bands/match.h"
 #include "model/param_table.h"
 
 namespace eeq {
@@ -27,7 +30,8 @@ const std::pair<const char*, BandType> kBandTypes[] = {
     {"VintageHigh", BandType::kVintageHigh},
     {"Comb", BandType::kComb},
     {"Vocoder", BandType::kVocoder},
-    {"Gain", BandType::kGain}};
+    {"Gain", BandType::kGain},
+    {"Match", BandType::kMatch}};
 const std::pair<const char*, DynTarget> kDynTargets[] = {
     {"Gain", DynTarget::kGain},
     {"Freq", DynTarget::kFreq},
@@ -197,6 +201,11 @@ void ApplyEngineParamsJson(const json& j, EngineParams& p) {
       Read(b, "dynBRange", bp.dyn_b_range);
       Read(b, "bypass", bp.bypass);
       Read(b, "solo", bp.solo);
+      if (const auto m = b.find("match"); m != b.end()) {
+        const std::optional<MatchCurve> curve = MatchCurveFromJson(*m);
+        if (!curve) throw std::runtime_error("bad match curve");
+        p.match[i] = *curve;
+      }
     }
   }
 }
@@ -308,12 +317,39 @@ json EngineParamsToJson(const EngineParams& p) {
       WriteEnum(j, "chan", kChans, bp.chan, bd.chan);
       Write(j, "bypass", bp.bypass, bd.bypass);
       Write(j, "solo", bp.solo, bd.solo);
+      if (p.match[b].loaded()) j["match"] = MatchCurveToJson(p.match[b]);
     }
     bands.push_back(j);
   }
   while (!bands.empty() && bands.back().empty()) bands.erase(bands.size() - 1);
   if (!bands.empty()) out["bands"] = bands;
   return out;
+}
+
+json MatchCurveToJson(const MatchCurve& curve) {
+  json db = json::array();
+  for (float v : curve.db) db.push_back(std::round(v * 100.0) / 100.0);
+  return {{"name", std::string(curve.name.data())}, {"db", db}};
+}
+
+std::optional<MatchCurve> MatchCurveFromJson(const json& j) {
+  if (!j.is_object()) return std::nullopt;
+  const auto name = j.find("name");
+  const auto db = j.find("db");
+  if (name == j.end() || !name->is_string() || name->get<std::string>().empty() ||
+      db == j.end() || !db->is_array() || db->size() != kMatchBands) {
+    return std::nullopt;
+  }
+  MatchShape shape{};
+  for (int i = 0; i < kMatchBands; ++i) {
+    const json& v = (*db)[i];
+    if (!v.is_number() || !std::isfinite(v.get<double>())) return std::nullopt;
+    shape[i] = static_cast<float>(
+        std::clamp(v.get<double>(), -kMatchMaxDb, kMatchMaxDb));
+  }
+  MatchCurve curve;
+  SetMatchCurve(curve, name->get<std::string>().c_str(), shape);
+  return curve;
 }
 
 }  // namespace eeq

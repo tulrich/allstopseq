@@ -94,6 +94,11 @@ class EditorModel {
   };
   virtual GainMatchResult LastGainMatch() const = 0;
 
+  // The bands' Match curves (PLAN.md Phase 2 item 11), and setting one
+  // (not an undo step; empty clears it).
+  virtual MatchCurves Match() const { return {}; }
+  virtual void SetMatch(int band, const MatchCurve& curve) {}
+
   // Moves every parameter to `values` (host values) as one undo step, with
   // exact values (no detents).
   virtual void SetValuesGesture(const ParamValues& values) = 0;

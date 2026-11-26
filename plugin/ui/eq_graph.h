@@ -10,6 +10,7 @@
 #include "IControl.h"
 #include "dsp/bands/band_design.h"
 #include "dsp/bands/band_processor.h"
+#include "dsp/bands/match.h"
 #include "model/response_curves.h"
 #include "model/slot_mapping.h"
 #include "plugin/ui/editor_model.h"
@@ -86,20 +87,23 @@ class EqGraph final : public iplug::igraphics::IControl {
     const ParamValues v = model_.Values();
     const GroupControls live = model_.LiveControls();
     const LiveBands bands = model_.LiveBandState();
+    const MatchCurves match = model_.Match();
     const int points = std::max(32, static_cast<int>(mRECT.W() / 2.f));
     const bool changed = v != values_ || live != live_ ||
-                         bands != live_bands_ ||
+                         bands != live_bands_ || !(match == match_) ||
                          freqs_.size() != static_cast<size_t>(points) ||
                          model_.SampleRate() != sample_rate_;
     if (!changed) return;
     values_ = v;
     live_ = live;
     live_bands_ = bands;
+    match_ = match;
     sample_rate_ = model_.SampleRate();
     if (freqs_.size() != static_cast<size_t>(points)) {
       freqs_ = DisplayFrequencies(points, kMinHz, kMaxHz);
     }
     params_ = BuildEngineParams(values_, false);
+    params_.match = match_;
     ComputeChainResponse(params_, GroupControls{}, sample_rate_, freqs_,
                          static_);
     any_dynamic_ = false;
@@ -135,6 +139,7 @@ class EqGraph final : public iplug::igraphics::IControl {
     DrawSpectrum(g);
 
     const int selected = model_.SelectedBand();
+    DrawMatchTarget(g, selected);
     for (int b = 0; b < kNumBands; ++b) {
       const std::vector<float>& c = static_.band_db[b];
       if (c.empty()) continue;
@@ -794,6 +799,26 @@ class EqGraph final : public iplug::igraphics::IControl {
                lr ? "RESIDUAL 5-8 (R)" : "RESIDUAL 5-8", key);
   }
 
+  // A selected Match band's loaded target (scaled, shifted and capped as
+  // set), as dots behind its fitted curve.
+  void DrawMatchTarget(iplug::igraphics::IGraphics& g, int band) {
+    if (band < 0 || band >= kNumBands) return;
+    const BandParams& bp = params_.bands[band];
+    const MatchCurve& curve = params_.match[band];
+    if (bp.type != BandType::kMatch || !curve.loaded()) return;
+    const double scale = bp.y * GainScale(band) / 100.0;
+    const iplug::igraphics::IColor color =
+        theme::BandColor(band).WithOpacity(bp.bypass ? 0.25f : 0.7f);
+    for (int i = 0; i < kMatchBands; ++i) {
+      const double hz = MatchBandHz(i) * bp.x;
+      if (hz < kMinHz || hz > kMaxHz) continue;
+      const double db = std::min(scale * curve.db[i], bp.z);
+      const float y = DbToY(db);
+      if (y < mRECT.T || y > mRECT.B) continue;
+      g.FillCircle(color, FreqToX(hz), y, 1.5f);
+    }
+  }
+
   void StrokeCurve(iplug::igraphics::IGraphics& g, const std::vector<float>& c,
                    const iplug::igraphics::IColor& color, float thickness) {
     if (c.size() != freqs_.size()) return;
@@ -830,6 +855,7 @@ class EqGraph final : public iplug::igraphics::IControl {
   ParamValues values_{};
   GroupControls live_{};
   LiveBands live_bands_{};
+  MatchCurves match_{};
   double sample_rate_ = 0.0;
   EngineParams params_{};
   std::vector<double> freqs_;

@@ -32,6 +32,7 @@ enum class BandType {
   kComb,
   kVocoder,
   kGain,
+  kMatch,
   kOff,
 };
 inline constexpr int kNumBandTypes = static_cast<int>(BandType::kOff);
@@ -95,6 +96,9 @@ inline constexpr int kSplitBands = 4;
 //   Vocoder:             x = formant shift (ratio), y = gain dB, z = range
 //                        dB; Dyn Target Shape assignments from Spectrum
 //                        groups set its shape, per the Option's VocoderMode
+//   Match:               x = shift (ratio), y = amount % of its MatchCurve,
+//                        z = max boost dB; Dyn Target Shape moves the
+//                        amount (%) and Gain its output level
 struct BandParams {
   BandType type = BandType::kOff;
   double x = 1000.0;
@@ -156,10 +160,32 @@ struct GlobalParams {
   double lookahead_ms = 0.0;
 };
 
+// A Match band's loaded frequency response (dsp/bands/match.h): the
+// target in dB at kMatchBands points 1/6 octave apart from kMatchLoHz, and
+// the bell gains that reproduce it at 100%.  Kept with the band, whatever
+// its type.
+inline constexpr int kMatchBands = 61;
+inline constexpr double kMatchLoHz = 20.0;
+inline constexpr double kMatchSpacingOct = 1.0 / 6.0;
+using MatchShape = std::array<float, kMatchBands>;
+struct MatchCurve {
+  std::array<char, 64> name{};  // Empty: none loaded.
+  MatchShape db{};
+  MatchShape gains{};
+
+  bool loaded() const { return name[0] != '\0'; }
+  // The fit follows from the target.
+  bool operator==(const MatchCurve& o) const {
+    return name == o.name && db == o.db;
+  }
+};
+using MatchCurves = std::array<MatchCurve, kNumBands>;
+
 struct EngineParams {
   std::array<BandParams, kNumBands> bands{};
   std::array<GroupParams, kNumGroups> groups{};
   GlobalParams global{};
+  MatchCurves match{};
 };
 
 inline constexpr double kBpOffDb = -60.0;
