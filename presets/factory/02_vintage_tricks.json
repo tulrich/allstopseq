@@ -2,8 +2,10 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Vintage Low & High Tricks",
+  "category": "EQ",
   "params": {
     "bands": [
+      {},
       {
         "type": "VintageLow",
         "x": 60,
@@ -24,6 +26,8 @@
         "y": 0,
         "z": 1.0
       },
+      {},
+      {},
       {
         "type": "VintageHigh",
         "x": 10000,

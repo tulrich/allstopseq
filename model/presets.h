@@ -13,10 +13,13 @@ namespace eeq {
 
 // A preset file (factory or user):
 //   {"format": "everythingeq-preset", "version": 1, "name": "...",
-//    "params": <EngineParams JSON, see engine_params_json.h>}
+//    "category": "...", "params": <EngineParams JSON, see
+//    engine_params_json.h>}
+// The category (optional) is the preset menu folder of a factory preset.
 struct Preset {
   std::string name;
   EngineParams params;
+  std::string category;
 };
 
 inline constexpr int kPresetVersion = 1;

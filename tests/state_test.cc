@@ -162,7 +162,7 @@ TEST_CASE("Preset files save, load and list", "[presets]") {
 TEST_CASE("Preset JSON keeps LP and HP slopes", "[presets]") {
   for (const BandType type : {BandType::kLp, BandType::kHp}) {
     for (const FilterSlope slope : {FilterSlope::k12, FilterSlope::k24}) {
-      Preset p{"x", {}};
+      Preset p{"x", {}, {}};
       p.params.bands[0].type = type;
       p.params.bands[0].option = static_cast<int>(slope);
       const std::optional<Preset> back = ParsePreset(PresetToJson(p));
@@ -258,6 +258,34 @@ TEST_CASE("Preset library lists, loads, saves and renames", "[presets]") {
   REQUIRE(again.Find({"Alpha", true}) >= nf);
 
   REQUIRE_FALSE(lib.Save("  / ", v) >= 0);
+}
+
+TEST_CASE("User preset subfolders are menu folders", "[presets]") {
+  const std::filesystem::path dir = TempDir("folders");
+  {
+    PresetLibrary lib(dir);
+    REQUIRE(lib.Save("Loose", DefaultParamValues()) >= 0);
+  }
+  std::filesystem::create_directories(dir / "Drums");
+  std::filesystem::create_directories(dir / ".hidden");
+  REQUIRE(SavePresetFile(dir / "Drums" / PresetFileName("Kick"),
+                         {"Kick", {}, {}}));
+  REQUIRE(SavePresetFile(dir / ".hidden" / PresetFileName("Secret"),
+                         {"Secret", {}, {}}));
+  PresetLibrary lib(dir);
+  const int nf = lib.num_factory();
+  REQUIRE(lib.entries().size() == static_cast<size_t>(nf + 2));
+  // The top folder first, then by folder.
+  REQUIRE(lib.entries()[nf].name == "Loose");
+  REQUIRE(lib.entries()[nf].category.empty());
+  REQUIRE(lib.entries()[nf + 1].name == "Kick");
+  REQUIRE(lib.entries()[nf + 1].category == "Drums");
+  // Renaming keeps a preset in its folder.
+  REQUIRE(lib.Rename(nf + 1, "Kick In") >= 0);
+  REQUIRE(std::filesystem::exists(dir / "Drums" / PresetFileName("Kick In")));
+  // Factory presets carry their categories.
+  REQUIRE(lib.entries()[1].category == FactoryPresets()[1].category);
+  REQUIRE_FALSE(lib.entries()[1].category.empty());
 }
 
 TEST_CASE("Undo groups gestures and clears redo on new edits", "[undo]") {

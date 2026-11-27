@@ -1,28 +1,29 @@
 {
   "format": "everythingeq-preset",
   "version": 1,
-  "name": "De-Esser",
+  "name": "Sidechain Pump (SC)",
+  "category": "Compressors",
   "params": {
     "groups": [
       {
-        "input": "InternalDry",
-        "scFilter": "HP",
-        "scHz": 5000,
-        "rmsWindowMs": 5,
+        "input": "ExternalSC",
         "alpha": 0.0,
-        "thresholdDb": -32,
-        "kneeDb": 8,
         "mode": "Above",
+        "thresholdDb": -30,
+        "kneeDb": 6,
         "attackMs": 1,
-        "releaseMs": 60
+        "holdMs": 20,
+        "releaseMs": 200
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
-        "type": "Peak",
-        "x": 6500,
+        "type": "Gain",
         "y": 0,
-        "z": 1.0,
         "dynGroup": 0,
         "dynRange": -10
       }

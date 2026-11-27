@@ -1,28 +1,31 @@
 {
   "format": "everythingeq-preset",
   "version": 1,
-  "name": "Sidechain Auto-Wah",
+  "name": "Formant Wah (SC)",
+  "category": "Wah & Filter FX",
   "params": {
     "groups": [
       {
+        "detect": "Spectrum",
         "input": "ExternalSC",
-        "alpha": 0.0,
-        "thresholdDb": -24,
-        "kneeDb": 24,
-        "attackMs": 2,
-        "releaseMs": 60
+        "attackMs": 10,
+        "releaseMs": 80
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Peak",
         "qMode": "Constant",
-        "x": 400,
+        "x": 1000,
         "y": 12,
-        "z": 6,
+        "z": 4,
         "dynGroup": 0,
         "dynTarget": "Freq",
-        "dynRange": 2.0
+        "dynRange": 1.5
       }
     ]
   }

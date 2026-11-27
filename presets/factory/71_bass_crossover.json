@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Bass Note-Tracking Crossover",
+  "category": "Splits",
   "params": {
     "global": {
       "outputMode": "SplitLR"
@@ -23,6 +24,7 @@
       }
     ],
     "bands": [
+      {},
       {
         "type": "LP",
         "slope": "24",
@@ -31,7 +33,6 @@
         "dynTarget": "Freq",
         "dynRange": 8.0
       },
-      {},
       {},
       {},
       {

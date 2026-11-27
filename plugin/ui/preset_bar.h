@@ -1,6 +1,7 @@
 #ifndef EVERYTHINGEQ_PLUGIN_UI_PRESET_BAR_H_
 #define EVERYTHINGEQ_PLUGIN_UI_PRESET_BAR_H_
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -16,7 +17,7 @@ namespace eeq {
 // The preset bar (ABOUT.md section 4): the current preset's name (with "*" once
 // the settings differ from it) opening the preset menu, A/B compare (switch,
 // copy to the other slot) and Undo/Redo.  The menu lists the factory and user
-// presets and has Save, Save As, Rename and Show Presets Folder; names are
+// presets (in a submenu per category or user subfolder) and has Save, Save As, Rename and Show Presets Folder; names are
 // typed in place.
 class PresetBar final : public iplug::igraphics::IControl {
  public:
@@ -145,9 +146,10 @@ class PresetBar final : public iplug::igraphics::IControl {
   void OnPopupMenuSelection(iplug::igraphics::IPopupMenu* menu,
                             int val_idx) override {
     if (!menu) return;
-    const int chosen = menu->GetChosenItemIdx();
-    if (chosen < 0 || chosen >= static_cast<int>(actions_.size())) return;
-    const int action = actions_[chosen];
+    // `menu` is the (sub)menu holding the chosen item, tagged with its action.
+    const iplug::igraphics::IPopupMenu::Item* chosen = menu->GetChosenItem();
+    if (!chosen) return;
+    const int action = chosen->GetTag();
     if (action >= 0) {
       Load(action);
     } else if (action == kSave) {
@@ -255,42 +257,56 @@ class PresetBar final : public iplug::igraphics::IControl {
     const PresetRef current = model_.CurrentPreset();
     const bool is_user = current.user && lib.Find(current) >= 0;
     menu_.Clear();
-    actions_.clear();
-    auto add = [&](const std::string& text, int action, int flags) {
-      menu_.AddItem(text.c_str(), -1, flags);
-      actions_.push_back(action);
-    };
-    auto separator = [&] {
-      menu_.AddSeparator();
-      actions_.push_back(kNoAction);
+    using Item = ig::IPopupMenu::Item;
+    auto add = [](ig::IPopupMenu& menu, const std::string& text, int action,
+                  int flags) {
+      menu.AddItem(new Item(text.c_str(), flags, action));
     };
     auto preset_flags = [&](int i) {
-      return lib.Ref(i) == current ? ig::IPopupMenu::Item::kChecked
-                                   : ig::IPopupMenu::Item::kNoFlags;
+      return lib.Ref(i) == current ? Item::kChecked : Item::kNoFlags;
     };
-    add("Factory", kNoAction, ig::IPopupMenu::Item::kTitle);
-    for (int i = 0; i < lib.num_factory(); ++i) {
-      add(lib.entries()[i].name, i, preset_flags(i));
-    }
-    separator();
-    add("User", kNoAction, ig::IPopupMenu::Item::kTitle);
+    // Entries [begin, end) in order, those with a category in a submenu per
+    // category (placed where its first preset is).
+    auto add_presets = [&](int begin, int end) {
+      std::vector<std::string> folders;
+      for (int i = begin; i < end; ++i) {
+        const std::string& folder = lib.entries()[i].category;
+        if (folder.empty()) {
+          add(menu_, lib.entries()[i].name, i, preset_flags(i));
+          continue;
+        }
+        if (std::find(folders.begin(), folders.end(), folder) !=
+            folders.end()) {
+          continue;
+        }
+        folders.push_back(folder);
+        auto* sub = new ig::IPopupMenu();
+        bool has_current = false;
+        for (int k = i; k < end; ++k) {
+          if (lib.entries()[k].category != folder) continue;
+          add(*sub, lib.entries()[k].name, k, preset_flags(k));
+          has_current |= lib.Ref(k) == current;
+        }
+        // The folder holding the current preset is checked too.
+        menu_.AddItem(folder.c_str(), sub)->SetChecked(has_current);
+      }
+    };
+    add(menu_, "Factory", kNoAction, Item::kTitle);
+    add_presets(0, lib.num_factory());
+    menu_.AddSeparator();
+    add(menu_, "User", kNoAction, Item::kTitle);
     const int n = static_cast<int>(lib.entries().size());
     if (n == lib.num_factory()) {
-      add("(none yet: use Save As)", kNoAction,
-          ig::IPopupMenu::Item::kDisabled);
+      add(menu_, "(none yet: use Save As)", kNoAction, Item::kDisabled);
     }
-    for (int i = lib.num_factory(); i < n; ++i) {
-      add(lib.entries()[i].name, i, preset_flags(i));
-    }
-    separator();
-    add(is_user ? "Save \"" + current.name + "\"" : "Save", kSave,
-        is_user ? ig::IPopupMenu::Item::kNoFlags
-                : ig::IPopupMenu::Item::kDisabled);
-    add("Save As...", kSaveAs, ig::IPopupMenu::Item::kNoFlags);
-    add("Rename...", kRename,
-        is_user ? ig::IPopupMenu::Item::kNoFlags
-                : ig::IPopupMenu::Item::kDisabled);
-    add("Show Presets Folder", kShowFolder, ig::IPopupMenu::Item::kNoFlags);
+    add_presets(lib.num_factory(), n);
+    menu_.AddSeparator();
+    const int user_flags = is_user ? Item::kNoFlags : Item::kDisabled;
+    add(menu_, is_user ? "Save \"" + current.name + "\"" : "Save", kSave,
+        user_flags);
+    add(menu_, "Save As...", kSaveAs, Item::kNoFlags);
+    add(menu_, "Rename...", kRename, user_flags);
+    add(menu_, "Show Presets Folder", kShowFolder, Item::kNoFlags);
     GetUI()->CreatePopupMenu(*this, menu_, NameRect());
   }
 
@@ -315,7 +331,6 @@ class PresetBar final : public iplug::igraphics::IControl {
 
   EditorModel& model_;
   iplug::igraphics::IPopupMenu menu_;
-  std::vector<int> actions_;  // Per menu item.
   int entry_ = kSaveAs;       // What the text entry is for.
   Part hover_ = kNone;
   PresetRef shown_;

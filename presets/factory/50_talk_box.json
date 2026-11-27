@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Talk Box (SC)",
+  "category": "Talk Box & Vocoder",
   "params": {
     "global": {
       "outputGainDb": -6
@@ -22,6 +23,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Vowel",
         "x": 0.0,

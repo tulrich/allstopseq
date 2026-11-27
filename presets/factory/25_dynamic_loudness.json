@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Dynamic Loudness (Fletcher-Munson)",
+  "category": "Dynamic EQ",
   "params": {
     "groups": [
       {
@@ -17,6 +18,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "FletcherMunson",
         "y": 0,

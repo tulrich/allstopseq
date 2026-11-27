@@ -1,0 +1,31 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "Upward Compressor",
+  "category": "Compressors",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -30,
+        "kneeDb": 24,
+        "attackMs": 2,
+        "releaseMs": 150
+      }
+    ],
+    "bands": [
+      {},
+      {},
+      {},
+      {},
+      {
+        "type": "Gain",
+        "y": 12,
+        "dynGroup": 0,
+        "dynRange": -12
+      }
+    ]
+  }
+}

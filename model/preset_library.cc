@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 #include "model/presets.h"
@@ -80,19 +81,31 @@ PresetLibrary::PresetLibrary(std::filesystem::path user_dir)
 void PresetLibrary::Refresh() {
   entries_.clear();
   for (const Preset& p : FactoryPresets())
-    entries_.push_back({p.name, false, {}});
+    entries_.push_back({p.name, false, {}, p.category});
   num_factory_ = static_cast<int>(entries_.size());
   std::vector<Entry> user;
-  for (const std::filesystem::path& path : ListPresetFiles(user_dir_)) {
-    const std::optional<Preset> p = LoadPresetFile(path);
-    if (!p) continue;  // Not a preset; leave it alone.
-    std::string name = CleanPresetName(p->name);
-    if (name.empty()) name = path.stem().string();
-    user.push_back({std::move(name), true, path});
+  auto scan = [&](const std::filesystem::path& dir,
+                  const std::string& category) {
+    for (const std::filesystem::path& path : ListPresetFiles(dir)) {
+      const std::optional<Preset> p = LoadPresetFile(path);
+      if (!p) continue;  // Not a preset; leave it alone.
+      std::string name = CleanPresetName(p->name);
+      if (name.empty()) name = path.stem().string();
+      user.push_back({std::move(name), true, path, category});
+    }
+  };
+  scan(user_dir_, "");
+  std::error_code ec;
+  for (const auto& entry : std::filesystem::directory_iterator(user_dir_, ec)) {
+    if (entry.is_directory(ec) && entry.path().filename().string()[0] != '.') {
+      scan(entry.path(), entry.path().filename().string());
+    }
   }
-  std::stable_sort(
-      user.begin(), user.end(),
-      [](const Entry& a, const Entry& b) { return a.name < b.name; });
+  std::stable_sort(user.begin(), user.end(),
+                   [](const Entry& a, const Entry& b) {
+                     return std::tie(a.category, a.name) <
+                            std::tie(b.category, b.name);
+                   });
   entries_.insert(entries_.end(), user.begin(), user.end());
 }
 
@@ -144,7 +157,7 @@ int PresetLibrary::Save(std::string_view name, const ParamValues& values,
   std::filesystem::path path = PathFor(clean);
   const int existing = Find({clean, true});
   if (existing >= 0) path = entries_[existing].path;
-  Preset preset{clean, BuildEngineParams(values, /*mono_output=*/false)};
+  Preset preset{clean, BuildEngineParams(values, /*mono_output=*/false), {}};
   if (match) preset.params.match = *match;
   if (!SavePresetFile(path, preset)) {
     SetError(error, "cannot write " + path.string());
@@ -174,7 +187,8 @@ int PresetLibrary::Rename(int index, std::string_view new_name,
   std::optional<Preset> p = LoadPresetFile(old.path, error);
   if (!p) return -1;
   p->name = clean;
-  const std::filesystem::path path = PathFor(clean);
+  const std::filesystem::path path =
+      old.path.parent_path() / PresetFileName(clean);
   if (!SavePresetFile(path, *p)) {
     SetError(error, "cannot write " + path.string());
     return -1;

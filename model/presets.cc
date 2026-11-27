@@ -43,6 +43,7 @@ std::optional<Preset> ParsePreset(std::string_view json, std::string* error) {
   try {
     Preset p;
     p.name = j.value("name", "");
+    p.category = j.value("category", "");
     p.params = ParseEngineParams(j.value("params", nlohmann::json::object()));
     return p;
   } catch (const std::exception& e) {
@@ -56,6 +57,7 @@ std::string PresetToJson(const Preset& preset) {
   j["format"] = kPresetFormat;
   j["version"] = kPresetVersion;
   j["name"] = preset.name;
+  if (!preset.category.empty()) j["category"] = preset.category;
   j["params"] = EngineParamsToJson(preset.params);
   return j.dump(2) + "\n";
 }

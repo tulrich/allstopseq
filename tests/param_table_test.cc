@@ -141,8 +141,9 @@ TEST_CASE("Host values survive engine params and back", "[params]") {
 
 TEST_CASE("Factory presets parse and are representable", "[params]") {
   const std::vector<Preset>& presets = FactoryPresets();
-  REQUIRE(presets.size() == 23);
+  REQUIRE(presets.size() == 33);
   REQUIRE(presets[0].name == "Init");
+  REQUIRE(presets[0].category.empty());
   REQUIRE(NearlyEqual(presets[0].params,
                       BuildEngineParams(DefaultParamValues(), false)));
   std::set<std::string> names;
@@ -152,6 +153,8 @@ TEST_CASE("Factory presets parse and are representable", "[params]") {
     // Hosts may treat preset names as file names (Logic drops everything up
     // to a '/').
     REQUIRE(preset.name.find_first_of("/\\:") == std::string::npos);
+    // Every preset but Init is in a menu folder.
+    REQUIRE(preset.category.empty() == (preset.name == "Init"));
     EngineParams round_trip =
         BuildEngineParams(ValuesFromEngineParams(preset.params), false);
     round_trip.match = preset.params.match;  // Kept beside the values.

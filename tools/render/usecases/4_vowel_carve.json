@@ -2,7 +2,7 @@
   "description": "Use case 4: anti-formant carving on a keys bed, keyed by an external vocal sidechain (Flat weighting, -4 dB).",
   "sampleRate": 48000,
   "seconds": 4,
-  "preset": "../../../presets/factory/05_vocal_pocket_carve.json",
+  "preset": "../../../presets/factory/30_vocal_pocket_carve.json",
   "input": {
     "generate": "keys"
   },

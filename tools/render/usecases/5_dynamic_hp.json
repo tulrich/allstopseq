@@ -2,7 +2,7 @@
   "description": "Use case 5: HP cutoff rises 1.5 octaves between kicks to tighten rumble (Freq target, trigger below threshold).",
   "sampleRate": 48000,
   "seconds": 4,
-  "preset": "../../../presets/factory/06_dynamic_high_pass.json",
+  "preset": "../../../presets/factory/26_dynamic_high_pass.json",
   "input": {
     "generate": "kickRumble",
     "bpm": 120,

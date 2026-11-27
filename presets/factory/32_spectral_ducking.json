@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Spectral Ducking (SC)",
+  "category": "Sidechain Carving",
   "params": {
     "groups": [
       {
@@ -13,6 +14,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Vocoder",
         "x": 1.0,

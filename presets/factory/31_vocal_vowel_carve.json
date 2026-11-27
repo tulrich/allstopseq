@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Vocal Vowel Carve (SC)",
+  "category": "Sidechain Carving",
   "params": {
     "groups": [
       {
@@ -19,6 +20,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Vowel",
         "x": 0.0,

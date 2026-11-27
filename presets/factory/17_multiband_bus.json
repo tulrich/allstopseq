@@ -1,0 +1,67 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "Multiband Bus Compressor",
+  "category": "Compressors",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalBandSum",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -20,
+        "kneeDb": 12,
+        "attackMs": 20,
+        "releaseMs": 250
+      },
+      {
+        "input": "InternalBandSum",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -22,
+        "kneeDb": 12,
+        "attackMs": 10,
+        "releaseMs": 150
+      },
+      {
+        "input": "InternalBandSum",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -28,
+        "kneeDb": 12,
+        "attackMs": 5,
+        "releaseMs": 100
+      }
+    ],
+    "bands": [
+      {},
+      {
+        "type": "LowShelf",
+        "x": 150,
+        "y": 0,
+        "z": 0.7071,
+        "dynGroup": 0,
+        "dynRange": -6
+      },
+      {},
+      {},
+      {
+        "type": "BandShelf",
+        "x": 1000,
+        "y": 0,
+        "z": 3,
+        "dynGroup": 1,
+        "dynRange": -6
+      },
+      {},
+      {
+        "type": "HighShelf",
+        "x": 5000,
+        "y": 0,
+        "z": 0.7071,
+        "dynGroup": 2,
+        "dynRange": -6
+      }
+    ]
+  }
+}

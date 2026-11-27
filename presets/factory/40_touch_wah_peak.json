@@ -1,7 +1,8 @@
 {
   "format": "everythingeq-preset",
   "version": 1,
-  "name": "Talking Wah (Vowel)",
+  "name": "Touch-Wah (Peak)",
+  "category": "Wah & Filter FX",
   "params": {
     "groups": [
       {
@@ -15,15 +16,18 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
       {
-        "type": "Vowel",
-        "x": 0.0,
+        "type": "Peak",
+        "qMode": "Constant",
+        "x": 400,
         "y": 12,
-        "z": 1.0,
-        "weighting": "Natural",
+        "z": 6,
         "dynGroup": 0,
-        "dynTarget": "Morph",
-        "dynRange": 2.0
+        "dynTarget": "Freq",
+        "dynRange": 2.5
       }
     ]
   }

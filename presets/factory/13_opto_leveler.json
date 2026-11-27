@@ -1,0 +1,42 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "Opto Leveler",
+  "category": "Compressors",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -14,
+        "kneeDb": 24,
+        "attackMs": 10,
+        "releaseMs": 60
+      },
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -14,
+        "kneeDb": 24,
+        "attackMs": 10,
+        "releaseMs": 1500
+      }
+    ],
+    "bands": [
+      {},
+      {},
+      {},
+      {},
+      {
+        "type": "Gain",
+        "y": 5,
+        "dynGroup": 0,
+        "dynRange": -8,
+        "dynBGroup": 1,
+        "dynBRange": -8
+      }
+    ]
+  }
+}

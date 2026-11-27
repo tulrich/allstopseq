@@ -1,0 +1,33 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "VCA Bus Compressor",
+  "category": "Compressors",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "scFilter": "HP",
+        "scHz": 60,
+        "thresholdDb": -12,
+        "kneeDb": 16,
+        "attackMs": 10,
+        "releaseMs": 300
+      }
+    ],
+    "bands": [
+      {},
+      {},
+      {},
+      {},
+      {
+        "type": "Gain",
+        "y": 3,
+        "dynGroup": 0,
+        "dynRange": -12
+      }
+    ]
+  }
+}

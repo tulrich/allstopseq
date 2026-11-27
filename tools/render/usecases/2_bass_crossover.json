@@ -2,7 +2,7 @@
   "description": "Use case 2: LR24 crossover at sqrt(6) x the tracked fundamental (between harmonics 2 and 3); fundamental and 2nd harmonic on the left, harmonics on the right with a dynamic vowel articulation band.",
   "sampleRate": 48000,
   "seconds": 4,
-  "preset": "../../../presets/factory/03_bass_crossover.json",
+  "preset": "../../../presets/factory/71_bass_crossover.json",
   "input": {
     "generate": "bass"
   }

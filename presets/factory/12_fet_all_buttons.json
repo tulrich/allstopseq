@@ -1,0 +1,31 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "FET All-Buttons",
+  "category": "Compressors",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -20,
+        "kneeDb": 24,
+        "attackMs": 0.2,
+        "releaseMs": 50
+      }
+    ],
+    "bands": [
+      {},
+      {},
+      {},
+      {},
+      {
+        "type": "Gain",
+        "y": 10,
+        "dynGroup": 0,
+        "dynRange": -22
+      }
+    ]
+  }
+}

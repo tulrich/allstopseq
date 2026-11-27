@@ -1,0 +1,31 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "Downward Expander",
+  "category": "Gates & De-Essers",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -45,
+        "kneeDb": 20,
+        "attackMs": 2,
+        "releaseMs": 200
+      }
+    ],
+    "bands": [
+      {},
+      {},
+      {},
+      {},
+      {
+        "type": "Gain",
+        "y": -20,
+        "dynGroup": 0,
+        "dynRange": 20
+      }
+    ]
+  }
+}

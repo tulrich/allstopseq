@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "K-Weighting (BS.1770)",
+  "category": "EQ",
   "params": {
     "bands": [
       {
@@ -10,6 +11,11 @@
         "x": 38.135,
         "z": 0.5003
       },
+      {},
+      {},
+      {},
+      {},
+      {},
       {
         "type": "HighShelf",
         "x": 1500,

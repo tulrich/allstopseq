@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Snare Attack Split",
+  "category": "Splits",
   "params": {
     "global": {
       "outputMode": "SplitLR",
@@ -21,6 +22,9 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
       {
         "type": "BP",
         "x": 4000,
@@ -29,9 +33,6 @@
         "dynGroup": 0,
         "dynRange": 60
       },
-      {},
-      {},
-      {},
       {
         "type": "Peak",
         "qMode": "Constant",

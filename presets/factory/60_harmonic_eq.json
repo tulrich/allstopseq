@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Harmonic EQ",
+  "category": "Pitch Tracking",
   "params": {
     "groups": [
       {

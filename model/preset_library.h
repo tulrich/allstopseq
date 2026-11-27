@@ -22,20 +22,24 @@ struct PresetRef {
 };
 
 // The presets offered by the plugin's preset bar: the factory presets, then
-// the user preset files in one folder (ABOUT.md section 3.E).  UI thread
-// only.
+// the user preset files in one folder and its subfolders (one level deep;
+// ABOUT.md section 3.E).  UI thread only.
 class PresetLibrary {
  public:
   struct Entry {
     std::string name;
     bool user = false;
     std::filesystem::path path;  // User presets only.
+    // The menu folder: a factory preset's category, or a user preset's
+    // subfolder.  Empty: none.
+    std::string category;
   };
 
   explicit PresetLibrary(std::filesystem::path user_dir);
 
   const std::filesystem::path& user_dir() const { return user_dir_; }
-  // Factory presets first (in their order), then user presets by name.
+  // Factory presets first (in their order), then user presets by folder
+  // (the top folder first) and name.
   const std::vector<Entry>& entries() const { return entries_; }
   int num_factory() const { return num_factory_; }
 
@@ -56,7 +60,8 @@ class PresetLibrary {
   // index, or -1.
   int Save(std::string_view name, const ParamValues& values,
            std::string* error = nullptr, const MatchCurves* match = nullptr);
-  // Renames a user preset (its file and the name inside it).  Returns the
+  // Renames a user preset (its file, in the same folder, and the name inside
+  // it).  Returns the
   // entry's new index, or -1.
   int Rename(int index, std::string_view new_name,
              std::string* error = nullptr);

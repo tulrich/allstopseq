@@ -2,7 +2,7 @@
   "description": "Use case 6 variation: talking wah. Vowel band morphs OO -> OH -> AH with playing level.",
   "sampleRate": 48000,
   "seconds": 4,
-  "preset": "../../../presets/factory/08_talking_wah_vowel.json",
+  "preset": "../../../presets/factory/41_talking_wah_vowel.json",
   "input": {
     "generate": "pluck",
     "bpm": 120,

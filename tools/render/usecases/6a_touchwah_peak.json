@@ -2,7 +2,7 @@
   "description": "Use case 6: classic touch-wah. Resonant peak swept up to 2.5 octaves by playing level.",
   "sampleRate": 48000,
   "seconds": 4,
-  "preset": "../../../presets/factory/07_touch_wah_peak.json",
+  "preset": "../../../presets/factory/40_touch_wah_peak.json",
   "input": {
     "generate": "pluck",
     "bpm": 120,

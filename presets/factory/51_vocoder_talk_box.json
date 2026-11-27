@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Vocoder Talk Box (SC)",
+  "category": "Talk Box & Vocoder",
   "params": {
     "groups": [
       {
@@ -12,6 +13,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Vocoder",
         "x": 1.0,

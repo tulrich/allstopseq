@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Tonal-Noise Split",
+  "category": "Splits",
   "params": {
     "global": {
       "outputMode": "SplitLR"
@@ -14,6 +15,9 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
       {
         "type": "Comb",
         "x": 27.5,

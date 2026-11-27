@@ -2,7 +2,7 @@
   "description": "Use case 6 variation: tempo-synced auto-wah driven by a sidechained pulse track (8th notes at 120 BPM, 2 kHz carrier).",
   "sampleRate": 48000,
   "seconds": 4,
-  "preset": "../../../presets/factory/09_sidechain_auto_wah.json",
+  "preset": "../../../presets/factory/42_sidechain_auto_wah.json",
   "input": {
     "generate": "pluck",
     "bpm": 120,

@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Noise Gate",
+  "category": "Gates & De-Essers",
   "params": {
     "global": {
       "lookaheadMs": 1.5
@@ -23,6 +24,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Gain",
         "y": -60,

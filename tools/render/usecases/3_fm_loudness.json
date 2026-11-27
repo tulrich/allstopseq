@@ -2,7 +2,7 @@
   "description": "Use case 3: Fletcher-Munson compensation rises in quiet sections (K-weighted, 300 ms RMS, trigger below threshold).",
   "sampleRate": 48000,
   "seconds": 6,
-  "preset": "../../../presets/factory/04_dynamic_loudness.json",
+  "preset": "../../../presets/factory/25_dynamic_loudness.json",
   "input": {
     "generate": "levelSteps",
     "seed": 3

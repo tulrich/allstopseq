@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Vocal Pocket Carve (Sidechain)",
+  "category": "Sidechain Carving",
   "params": {
     "groups": [
       {
@@ -14,6 +15,10 @@
       }
     ],
     "bands": [
+      {},
+      {},
+      {},
+      {},
       {
         "type": "Vowel",
         "x": 2.5,

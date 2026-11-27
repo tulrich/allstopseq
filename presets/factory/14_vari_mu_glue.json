@@ -1,0 +1,42 @@
+{
+  "format": "everythingeq-preset",
+  "version": 1,
+  "name": "Vari-Mu Glue",
+  "category": "Compressors",
+  "params": {
+    "groups": [
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -24,
+        "kneeDb": 12,
+        "attackMs": 25,
+        "releaseMs": 800
+      },
+      {
+        "input": "InternalDry",
+        "alpha": 0.0,
+        "mode": "Above",
+        "thresholdDb": -12,
+        "kneeDb": 12,
+        "attackMs": 25,
+        "releaseMs": 800
+      }
+    ],
+    "bands": [
+      {},
+      {},
+      {},
+      {},
+      {
+        "type": "Gain",
+        "y": 3,
+        "dynGroup": 0,
+        "dynRange": -3,
+        "dynBGroup": 1,
+        "dynBRange": -6
+      }
+    ]
+  }
+}

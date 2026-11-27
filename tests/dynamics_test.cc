@@ -318,4 +318,66 @@ TEST_CASE("De-Esser preset cuts loud sibilance only", "[dynamics]") {
   REQUIRE(std::abs(LevelChangeDb(de_esser, Sine(n, 300.0, 0.3, kFs))) < 0.3);
 }
 
+TEST_CASE("Compressor presets compress by their ratios", "[dynamics]") {
+  // Output level for a steady 8 kHz tone at `rms_db` (dBFS RMS).
+  auto out_db = [](const EngineParams& p, double rms_db) {
+    const double amp = std::pow(10.0, rms_db / 20.0) * std::sqrt(2.0);
+    const auto n = static_cast<size_t>(0.5 * kFs);
+    return rms_db + LevelChangeDb(p, Sine(n, kProbeHz, amp, kFs));
+  };
+  struct Case {
+    const char* name;
+    double lo_db, hi_db;  // Within the knee window, where the ratio holds.
+    double ratio;         // Negative: expansion (1:-ratio).
+  };
+  const Case cases[] = {
+      {"VCA Bus Compressor", -18.0, -6.0, 4.0},
+      {"FET Vocal Compressor", -26.0, -10.0, 4.0},
+      {"FET All-Buttons", -30.0, -10.0, 12.0},
+      {"Opto Leveler", -24.0, -4.0, 3.0},
+      {"Vari-Mu Glue", -29.0, -19.0, 4.0 / 3.0},
+      {"Vari-Mu Glue", -17.0, -7.0, 2.0},
+      {"Upward Compressor", -40.0, -20.0, 2.0},
+      {"Downward Expander", -53.0, -37.0, -2.0},
+  };
+  for (const Case& c : cases) {
+    CAPTURE(c.name, c.lo_db, c.hi_db);
+    const EngineParams& p = FactoryParams(c.name);
+    const double slope = (out_db(p, c.hi_db) - out_db(p, c.lo_db)) /
+                         (c.hi_db - c.lo_db);
+    const double expected = c.ratio > 0.0 ? 1.0 / c.ratio : -c.ratio;
+    REQUIRE(std::abs(slope - expected) < 0.03);
+  }
+  // The limiter holds its window's peaks near -1 dBFS RMS.
+  const EngineParams& limiter = FactoryParams("Peak Limiter (+6 dB)");
+  REQUIRE(std::abs(out_db(limiter, -6.0) + 1.0) < 0.5);
+  REQUIRE(std::abs(out_db(limiter, 4.0) + 1.0) < 0.5);
+  REQUIRE(std::abs(out_db(limiter, -20.0) - -14.0) < 0.1);  // +6 dB under.
+}
+
+TEST_CASE("Multiband Bus Compressor compresses each region on its own",
+          "[dynamics]") {
+  const EngineParams& p = FactoryParams("Multiband Bus Compressor");
+  const auto n = static_cast<size_t>(kFs);
+  auto change = [&](double hz, double rms_db) {
+    const double amp = std::pow(10.0, rms_db / 20.0) * std::sqrt(2.0);
+    return LevelChangeDb(p, Sine(n, hz, amp, kFs));
+  };
+  for (double hz : {60.0, 1000.0, 10000.0}) {
+    CAPTURE(hz);
+    REQUIRE(std::abs(change(hz, -45.0)) < 0.3);  // Quiet passes.
+    REQUIRE(change(hz, -6.0) < -3.0);            // Loud is turned down.
+  }
+  // A loud low tone leaves the top end alone.
+  Stereo mix = Sine(n, 60.0, 0.7, kFs);
+  const Stereo top = Sine(n, 10000.0, 0.003, kFs);
+  for (size_t i = 0; i < n; ++i) mix.l[i] += top.l[i], mix.r[i] += top.r[i];
+  Engine e;
+  e.SetParams(p);
+  e.Prepare(kFs);
+  Run(e, mix);
+  REQUIRE(e.group(0).control(0) > 0.9);
+  REQUIRE(e.group(2).control(0) < 0.01);
+}
+
 }  // namespace eeq::test

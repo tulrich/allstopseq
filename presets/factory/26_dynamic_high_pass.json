@@ -2,6 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Dynamic High-Pass",
+  "category": "Dynamic EQ",
   "params": {
     "groups": [
       {
