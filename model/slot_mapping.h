@@ -50,6 +50,10 @@ double SlotFromPhysical(const SlotMapping& m, double physical);
 // Display text for a physical value, e.g. "1.20 kHz", "-3.0 dB", "AH 2.00".
 std::string FormatSlotValue(const SlotMapping& m, double physical);
 
+// Decimal places to show a level (dB) with: two on a quarter-dB detent that
+// one place would round (3.25 -> "3.25"), else one.
+int LevelDecimals(double db);
+
 // Parses display text (with or without units, "k" suffixes or a vowel name)
 // back to a physical value.  Returns nullopt if there is no number.
 std::optional<double> ParseSlotValue(const SlotMapping& m,

@@ -12,7 +12,7 @@ namespace eeq {
 namespace {
 
 // UI detents (SnapParamValue).
-constexpr double kLevelDetentDb = 0.5;
+constexpr double kLevelDetentDb = 0.25;
 // Times ("ms") snap to their step below this and to 1 ms above.
 constexpr double kFineTimeLimitMs = 10.0;
 
@@ -506,8 +506,13 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
     case ParamKind::kBool:
       return s.enum_labels[std::clamp(Int(value), 0, static_cast<int>(s.max))];
     case ParamKind::kContinuous:
-      std::snprintf(buf, sizeof(buf), s.unit.empty() ? "%.2f" : "%.1f %s",
-                    value, s.unit.c_str());
+      if (s.unit.empty()) {
+        std::snprintf(buf, sizeof(buf), "%.2f", value);
+      } else {
+        std::snprintf(buf, sizeof(buf), "%.*f %s",
+                      s.unit == "dB" ? LevelDecimals(value) : 1, value,
+                      s.unit.c_str());
+      }
       return buf;
     case ParamKind::kOption: {
       const std::vector<std::string> labels =

@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "IControl.h"
+#include "model/slot_mapping.h"
 #include "plugin/ui/theme.h"
 
 namespace eeq {
@@ -25,7 +26,8 @@ class Fader final : public iplug::igraphics::IControl {
     const ig::IRECT readout = ReadoutRect();
     g.FillRoundRect(ig::IColor(255, 30, 30, 34), readout, 2.f);
     char buf[16];
-    std::snprintf(buf, sizeof(buf), "%+.1f", p->Value());
+    std::snprintf(buf, sizeof(buf), "%+.*f", LevelDecimals(p->Value()),
+                  p->Value());
     g.DrawText(theme::Text(theme::kSmall, theme::kText, ig::EAlign::Center),
                buf, readout);
     g.DrawText(theme::Text(theme::kName, theme::kTextDim, ig::EAlign::Center),

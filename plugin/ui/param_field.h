@@ -340,7 +340,7 @@ class ParamField final : public iplug::igraphics::IControl {
   Style style_;
   std::vector<std::string> menu_labels_;
   iplug::igraphics::IPopupMenu menu_;
-  static constexpr double kPixelsPerDetent = 4.0;
+  static constexpr double kPixelsPerDetent = 2.0;
   static constexpr float kMaxDialRadius = 17.f;
 
   int detents_ = 0;

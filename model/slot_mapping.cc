@@ -202,6 +202,12 @@ double RoundForDisplay(double v, int decimals) {
 
 }  // namespace
 
+int LevelDecimals(double db) {
+  const double hundredths = std::round(db * 100.0);
+  const bool quarter = std::fmod(hundredths, 25.0) == 0.0;
+  return quarter && std::fmod(hundredths, 10.0) != 0.0 ? 2 : 1;
+}
+
 std::string FormatSlotValue(const SlotMapping& m, double physical) {
   char buf[48];
   const std::string unit = m.unit;
@@ -228,8 +234,10 @@ std::string FormatSlotValue(const SlotMapping& m, double physical) {
   } else if (m.min_is_silence && physical <= m.min) {
     std::snprintf(buf, sizeof(buf), "-inf dB");  // BP silence floor.
   } else {
-    std::snprintf(buf, sizeof(buf), "%+.1f %s", RoundForDisplay(physical, 1),
-                  m.unit);
+    const int decimals =
+        unit == "dB" || unit == "phon" ? LevelDecimals(physical) : 1;
+    std::snprintf(buf, sizeof(buf), "%+.*f %s", decimals,
+                  RoundForDisplay(physical, decimals), m.unit);
   }
   return buf;
 }

@@ -275,6 +275,13 @@ TEST_CASE("Display text follows the band type", "[params]") {
   v[type] = static_cast<int>(BandType::kPeak);
   REQUIRE(FormatParamValue(v, x, 0.5) == "1.00 kHz");
   REQUIRE(FormatParamValue(v, y, 0.75) == "+15.0 dB");
+  // Quarter-dB detents show a second place only when they need it.
+  const SlotMapping gain = *SlotMappingFor(BandType::kPeak, Slot::kY);
+  REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, 3.25)) == "+3.25 dB");
+  REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, -0.75)) == "-0.75 dB");
+  REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, 3.5)) == "+3.5 dB");
+  REQUIRE(FormatParamValue(v, GroupParamId(0, GroupField::kThreshold),
+                           -20.25) == "-20.25 dB");
   v[type] = static_cast<int>(BandType::kVowel);
   REQUIRE(FormatParamValue(v, x, 0.5) == "AH 2.00");
   v[type] = static_cast<int>(BandType::kFletcherMunson);
@@ -356,38 +363,38 @@ TEST_CASE("UI edits snap to each parameter's detents", "[params]") {
     return SnapParamValue(v, id, value);
   };
   auto Near = [](double a, double b) { return std::abs(a - b) < 1e-9; };
-  // Levels: 0.5 dB.
-  REQUIRE(Near(snap(GroupParamId(0, GroupField::kThreshold), -20.3), -20.5));
-  REQUIRE(Near(snap(GroupParamId(0, GroupField::kKnee), 6.2), 6.0));
+  // Levels: 0.25 dB.
+  REQUIRE(Near(snap(GroupParamId(0, GroupField::kThreshold), -20.3), -20.25));
+  REQUIRE(Near(snap(GroupParamId(0, GroupField::kKnee), 6.1), 6.0));
   // Times: 0.1 ms below 10 ms, 1 ms above.
   const int attack = GroupParamId(0, GroupField::kAttack);
   REQUIRE(Near(snap(attack, 2.34), 2.3));
   REQUIRE(Near(snap(attack, 23.4), 23.0));
   REQUIRE(Near(snap(GroupParamId(0, GroupField::kRmsWindow), 47.6), 48.0));
   REQUIRE(Near(snap(GroupParamId(0, GroupField::kRelease), 120.4), 120.0));
-  REQUIRE(Near(snap(GlobalParamId(GlobalField::kOutputGain), 1.23), 1.0));
+  REQUIRE(Near(snap(GlobalParamId(GlobalField::kOutputGain), 1.23), 1.25));
   // Slots snap in their physical unit: a Peak's gain in dB, not its
   // frequency.
   v[BandParamId(2, BandField::kType)] = static_cast<double>(BandType::kPeak);
   const SlotMapping gain = *SlotMappingFor(BandType::kPeak, Slot::kY);
   const int y = BandParamId(2, BandField::kY);
   REQUIRE(
-      Near(SlotToPhysical(gain, snap(y, SlotFromPhysical(gain, 3.3))), 3.5));
+      Near(SlotToPhysical(gain, snap(y, SlotFromPhysical(gain, 3.4))), 3.5));
   const int x = BandParamId(2, BandField::kX);
   REQUIRE(snap(x, 0.4321) == 0.4321);
   // Dyn Range snaps only for a Gain target.
   const int range = BandParamId(2, BandField::kDynRange);
   const SlotMapping db = DynRangeMapping(DynTarget::kGain);
   REQUIRE(
-      Near(SlotToPhysical(db, snap(range, SlotFromPhysical(db, -7.8))), -8.0));
+      Near(SlotToPhysical(db, snap(range, SlotFromPhysical(db, -7.8))), -7.75));
   v[BandParamId(2, BandField::kDynTarget)] =
       static_cast<double>(DynTarget::kFreq);
   REQUIRE(snap(range, 0.6123) == 0.6123);
   // Enums are left alone.
   REQUIRE(snap(BandParamId(2, BandField::kType), 1.0) == 1.0);
   // Detent counts let controls move one detent at a time.
-  REQUIRE(LevelDetentCount(v, GroupParamId(0, GroupField::kThreshold)) == 140);
-  REQUIRE(LevelDetentCount(v, y) == 120);    // Peak gain, +-30 dB.
+  REQUIRE(LevelDetentCount(v, GroupParamId(0, GroupField::kThreshold)) == 280);
+  REQUIRE(LevelDetentCount(v, y) == 240);    // Peak gain, +-30 dB.
   REQUIRE(LevelDetentCount(v, range) == 0);  // Freq target.
   REQUIRE(LevelDetentCount(v, GroupParamId(0, GroupField::kAttack)) == 0);
 }
