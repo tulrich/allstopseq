@@ -8,11 +8,12 @@
       {
         "input": "InternalDry",
         "alpha": 0.0,
-        "thresholdDb": -20,
-        "kneeDb": 6,
+        "thresholdDb": -17,
+        "kneeDb": 0,
         "mode": "Below",
-        "attackMs": 5,
-        "releaseMs": 60
+        "attackMs": 60,
+        "releaseMs": 5,
+        "spanDb": 6
       }
     ],
     "bands": [

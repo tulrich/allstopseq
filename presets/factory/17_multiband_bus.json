@@ -7,28 +7,28 @@
     "groups": [
       {
         "input": "InternalBandSum",
-        "alpha": 0.0,
         "mode": "Above",
-        "thresholdDb": -20,
-        "kneeDb": 12,
+        "thresholdDb": -26,
+        "ratio": 2,
+        "kneeDb": 6,
         "attackMs": 20,
         "releaseMs": 250
       },
       {
         "input": "InternalBandSum",
-        "alpha": 0.0,
         "mode": "Above",
-        "thresholdDb": -22,
-        "kneeDb": 12,
+        "thresholdDb": -28,
+        "ratio": 2,
+        "kneeDb": 6,
         "attackMs": 10,
         "releaseMs": 150
       },
       {
         "input": "InternalBandSum",
-        "alpha": 0.0,
         "mode": "Above",
-        "thresholdDb": -28,
-        "kneeDb": 12,
+        "thresholdDb": -34,
+        "ratio": 2,
+        "kneeDb": 6,
         "attackMs": 5,
         "releaseMs": 100
       }
@@ -41,7 +41,7 @@
         "y": 0,
         "z": 0.7071,
         "dynGroup": 0,
-        "dynRange": -6
+        "dynRange": -12
       },
       {},
       {},
@@ -51,7 +51,7 @@
         "y": 0,
         "z": 3,
         "dynGroup": 1,
-        "dynRange": -6
+        "dynRange": -12
       },
       {},
       {
@@ -60,7 +60,7 @@
         "y": 0,
         "z": 0.7071,
         "dynGroup": 2,
-        "dynRange": -6
+        "dynRange": -12
       }
     ]
   }

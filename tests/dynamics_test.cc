@@ -61,15 +61,46 @@ TEST_CASE("FastLog2 matches std::log2", "[dynamics]") {
   REQUIRE(std::abs(FastPowerToDb(0.01) + 20.0) < 1e-9);
 }
 
-TEST_CASE("Gain computer knee and modes", "[dynamics]") {
+TEST_CASE("Over: soft knee and modes", "[dynamics]") {
   using G = DynamicsGroup;
-  REQUIRE(G::GainComputer(-10, -20, 0, TriggerMode::kAbove) == 1.0);
-  REQUIRE(G::GainComputer(-30, -20, 0, TriggerMode::kAbove) == 0.0);
-  REQUIRE(G::GainComputer(-30, -20, 0, TriggerMode::kBelow) == 1.0);
-  REQUIRE(G::GainComputer(-20, -20, 10, TriggerMode::kAbove) == 0.5);
-  REQUIRE(G::GainComputer(-15, -20, 10, TriggerMode::kAbove) == 1.0);
-  REQUIRE(G::GainComputer(-25, -20, 10, TriggerMode::kAbove) == 0.0);
-  REQUIRE(G::GainComputer(-22.5, -20, 10, TriggerMode::kBelow) == 0.75);
+  auto near = [](double a, double b) { return std::abs(a - b) < 1e-12; };
+  // Hard knee: the distance past the threshold.
+  REQUIRE(G::OverDb(-10, -20, 0, TriggerMode::kAbove) == 10.0);
+  REQUIRE(G::OverDb(-30, -20, 0, TriggerMode::kAbove) == 0.0);
+  REQUIRE(G::OverDb(-30, -20, 0, TriggerMode::kBelow) == 10.0);
+  // A 10 dB soft knee bends in from 5 dB before the threshold to 5 dB past.
+  REQUIRE(G::OverDb(-25, -20, 10, TriggerMode::kAbove) == 0.0);
+  REQUIRE(near(G::OverDb(-20, -20, 10, TriggerMode::kAbove), 1.25));
+  REQUIRE(near(G::OverDb(-15, -20, 10, TriggerMode::kAbove), 5.0));
+  REQUIRE(near(G::OverDb(-10, -20, 10, TriggerMode::kAbove), 10.0));
+  REQUIRE(near(G::OverDb(-22.5, -20, 10, TriggerMode::kBelow),
+               7.5 * 7.5 / 20.0));
+}
+
+TEST_CASE("Ratio sets a gain target's change, up to its range",
+          "[dynamics]") {
+  using G = DynamicsGroup;
+  GroupParams p;
+  p.ratio = 4.0;
+  // Above, a cut compresses: 0.75 dB per dB over, stopping at the range.
+  REQUIRE(G::GainFraction(p, 8.0, -12.0) == 0.5);
+  REQUIRE(G::GainFraction(p, 40.0, -12.0) == 1.0);
+  // Above, a boost expands: 3 dB per dB.
+  REQUIRE(G::GainFraction(p, 2.0, 12.0) == 0.5);
+  // Below, a cut expands (a downward expander) and a boost compresses
+  // (upward compression).
+  p.mode = TriggerMode::kBelow;
+  REQUIRE(G::GainFraction(p, 2.0, -12.0) == 0.5);
+  REQUIRE(G::GainFraction(p, 8.0, 12.0) == 0.5);
+  // Infinity: a limiter Above, a gate Below.
+  p.ratio = kRatioInfinity;
+  REQUIRE(G::GainFraction(p, 1e-6, -60.0) == 1.0);
+  p.mode = TriggerMode::kAbove;
+  REQUIRE(G::GainFraction(p, 6.0, -12.0) == 0.5);
+  // 1:1 and a zero range do nothing.
+  p.ratio = 1.0;
+  REQUIRE(G::GainFraction(p, 20.0, -12.0) == 0.0);
+  REQUIRE(G::GainFraction(p, 20.0, 0.0) == 0.0);
 }
 
 TEST_CASE("Hysteresis holds the trigger until it falls back", "[dynamics]") {
@@ -78,7 +109,7 @@ TEST_CASE("Hysteresis holds the trigger until it falls back", "[dynamics]") {
     bool engaged = false;
     std::vector<double> out;
     for (double db : levels) {
-      out.push_back(G::GainComputer(db, -20.0, 0.0, mode, 6.0, engaged));
+      out.push_back(G::OverDb(db, -20.0, 0.0, mode, 6.0, engaged) > 0.0);
     }
     return out;
   };
@@ -88,10 +119,9 @@ TEST_CASE("Hysteresis holds the trigger until it falls back", "[dynamics]") {
   // Below: fires under -20 dB, releases over -14 dB.
   REQUIRE(run(TriggerMode::kBelow, {-18, -22, -18, -14.1, -13, -18}) ==
           std::vector<double>{0, 1, 1, 1, 0, 0});
-  // Without hysteresis it is the plain gain computer.
+  // Without hysteresis it is the plain over.
   bool engaged = true;
-  REQUIRE(G::GainComputer(-22, -20, 0, TriggerMode::kAbove, 0.0, engaged) ==
-          0.0);
+  REQUIRE(G::OverDb(-22, -20, 0, TriggerMode::kAbove, 0.0, engaged) == 0.0);
 }
 
 TEST_CASE("Alpha = 0 tracks level", "[dynamics]") {
@@ -159,6 +189,7 @@ TEST_CASE("Attack, hold and release timing", "[dynamics]") {
   GroupParams p;
   p.threshold_db = -20.0;
   p.knee_db = 0.0;
+  p.span_db = 1.0;  // D is 1 once the tone is 1 dB over.
   p.attack_ms = 10.0;
   p.hold_ms = 20.0;
   p.release_ms = 100.0;
@@ -267,6 +298,7 @@ TEST_CASE("Vowel morph target sweeps the formants", "[dynamics]") {
   p.bands[0].dyn_range = 4.0;
   p.groups[0].input = DetectorInput::kExternalSc;
   p.groups[0].threshold_db = -20.0;
+  p.groups[0].span_db = 6.0;  // Full sweep 6 dB over; the tone is 11 dB over.
   p.groups[0].attack_ms = 1.0;
   e.SetParams(p);
   e.Prepare(kFs);
@@ -327,18 +359,18 @@ TEST_CASE("Compressor presets compress by their ratios", "[dynamics]") {
   };
   struct Case {
     const char* name;
-    double lo_db, hi_db;  // Within the knee window, where the ratio holds.
+    double lo_db, hi_db;  // Past the knee, within the bands' Dyn Range.
     double ratio;         // Negative: expansion (1:-ratio).
   };
   const Case cases[] = {
-      {"VCA Bus Compressor", -18.0, -6.0, 4.0},
-      {"FET Vocal Compressor", -26.0, -10.0, 4.0},
-      {"FET All-Buttons", -30.0, -10.0, 12.0},
-      {"Opto Leveler", -24.0, -4.0, 3.0},
-      {"Vari-Mu Glue", -29.0, -19.0, 4.0 / 3.0},
-      {"Vari-Mu Glue", -17.0, -7.0, 2.0},
-      {"Upward Compressor", -40.0, -20.0, 2.0},
-      {"Downward Expander", -53.0, -37.0, -2.0},
+      {"VCA Bus Compressor", -16.0, -4.0, 4.0},
+      {"FET Vocal Compressor", -24.0, -8.0, 4.0},
+      {"FET All-Buttons", -28.0, -5.0, 20.0},
+      {"Opto Leveler", -18.0, -4.0, 3.0},  // Two groups at 1.5:1.
+      {"Vari-Mu Glue", -14.0, -4.0, 2.0},
+      {"Upward Compressor", -40.0, -22.0, 2.0},
+      {"Downward Expander", -53.0, -39.0, -2.0},
+      {"Sidechain Pump (SC)", -40.0, -30.0, 1.0},  // Keyed: no sidechain.
   };
   for (const Case& c : cases) {
     CAPTURE(c.name, c.lo_db, c.hi_db);
@@ -348,7 +380,8 @@ TEST_CASE("Compressor presets compress by their ratios", "[dynamics]") {
     const double expected = c.ratio > 0.0 ? 1.0 / c.ratio : -c.ratio;
     REQUIRE(std::abs(slope - expected) < 0.03);
   }
-  // The limiter holds its window's peaks near -1 dBFS RMS.
+  // The limiter holds the level at -1 dBFS RMS (6 dB of gain, threshold
+  // -7 dB, infinite ratio).
   const EngineParams& limiter = FactoryParams("Peak Limiter (+6 dB)");
   REQUIRE(std::abs(out_db(limiter, -6.0) + 1.0) < 0.5);
   REQUIRE(std::abs(out_db(limiter, 4.0) + 1.0) < 0.5);

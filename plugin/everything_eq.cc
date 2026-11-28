@@ -430,7 +430,21 @@ void EverythingEq::InitParams() {
                         s.group.c_str(), "Off", "On");
         break;
       case ParamKind::kContinuous:
-        if (s.log) {
+        if (s.unit == kRatioUnit) {
+          // "4.0:1", and the infinity sign at the top.
+          param->InitDouble(
+              s.name.c_str(), s.default_value, s.min, s.max, s.step, "",
+              flags, s.group.c_str(), iplug::IParam::ShapeExp(),
+              iplug::IParam::kUnitCustom,
+              [](double value, WDL_String& text) {
+                text.Set(FormatRatio(value).c_str());
+              });
+          param->SetParseFunc([](const char* text, double& value) {
+            const std::optional<double> v = ParseRatio(text);
+            if (v) value = *v;
+            return v.has_value();
+          });
+        } else if (s.log) {
           param->InitDouble(s.name.c_str(), s.default_value, s.min, s.max,
                             s.step > 0.0 ? s.step : 0.001, s.unit.c_str(),
                             flags, s.group.c_str(), iplug::IParam::ShapeExp());
@@ -796,13 +810,19 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
   frame.samples = num_frames;
   for (int g = 0; g < kNumGroups; ++g) {
     DynamicsGroup& group = engine_.mutable_group(g);
-    group_controls_[g].store(
-        static_cast<float>(std::max(group.control(0), group.control(1))),
-        std::memory_order_relaxed);
     const DynamicsGroup::Meter m = group.TakeMeter();
+    // D as the bands following the group apply it (a Gain target's share
+    // of its range), or the group's own D when none does.
+    const double activity = engine_.TakeGroupActivity(g);
+    group_controls_[g].store(
+        static_cast<float>(activity >= 0.0
+                               ? activity
+                               : std::max(group.control(0), group.control(1))),
+        std::memory_order_relaxed);
     frame.trigger_min[g] = static_cast<float>(m.trigger_min);
     frame.trigger_max[g] = static_cast<float>(m.trigger_max);
-    frame.control_max[g] = static_cast<float>(m.control_max);
+    frame.control_max[g] =
+        static_cast<float>(activity >= 0.0 ? activity : m.control_max);
     group_tracked_[g].store(static_cast<float>(m.tracked),
                             std::memory_order_relaxed);
     group_voiced_[g].store(m.voiced, std::memory_order_relaxed);

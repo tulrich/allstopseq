@@ -57,8 +57,10 @@ enum class GroupField {
   kLink,
   kScListen,
   kHysteresis,
+  kRatio,
+  kSpan,
 };
-inline constexpr int kNumGroupFields = 17;
+inline constexpr int kNumGroupFields = 19;
 
 enum class GlobalField {
   kOutputMode,
@@ -154,7 +156,13 @@ int LevelDetentCount(const ParamValues& values, int id);
 // Display text for a parameter value, using the current band type for slots.
 std::string FormatParamValue(const ParamValues& values, int id, double value);
 
-// Inverse of FormatParamValue for slot and option parameters: returns the
+// A group's Ratio: its unit, and its text ("4.0:1"; "inf:1" at
+// kRatioInfinity, shown as the infinity sign).
+inline constexpr const char* kRatioUnit = ":1";
+std::string FormatRatio(double ratio);
+std::optional<double> ParseRatio(const std::string& text);
+
+// Inverse of FormatParamValue for slot, option and ratio parameters: returns the
 // host value, or nullopt if the text can't be parsed (or the slot is unused).
 std::optional<double> ParseSlotText(const ParamValues& values, int id,
                                     const std::string& text);

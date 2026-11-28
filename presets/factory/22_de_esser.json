@@ -11,11 +11,12 @@
         "scHz": 5000,
         "rmsWindowMs": 5,
         "alpha": 0.0,
-        "thresholdDb": -32,
-        "kneeDb": 8,
+        "thresholdDb": -34,
+        "kneeDb": 6,
         "mode": "Above",
         "attackMs": 1,
-        "releaseMs": 60
+        "releaseMs": 60,
+        "ratio": 6
       }
     ],
     "bands": [

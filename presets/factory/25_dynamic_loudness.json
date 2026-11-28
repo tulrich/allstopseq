@@ -10,11 +10,12 @@
         "scFilter": "KWeight",
         "rmsWindowMs": 300,
         "alpha": 0.0,
-        "thresholdDb": -30,
-        "kneeDb": 12,
+        "thresholdDb": -24,
+        "kneeDb": 6,
         "mode": "Below",
-        "attackMs": 200,
-        "releaseMs": 500
+        "attackMs": 500,
+        "releaseMs": 200,
+        "ratio": "inf"
       }
     ],
     "bands": [

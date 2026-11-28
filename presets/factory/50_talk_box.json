@@ -16,10 +16,11 @@
       },
       {
         "input": "ExternalSC",
-        "thresholdDb": -40,
-        "kneeDb": 18,
+        "thresholdDb": -49,
+        "kneeDb": 0,
         "attackMs": 5,
-        "releaseMs": 120
+        "releaseMs": 120,
+        "ratio": 1.6667
       }
     ],
     "bands": [

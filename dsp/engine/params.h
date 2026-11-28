@@ -66,6 +66,7 @@ enum class TriggerMode { kAbove, kBelow };
 // own frequency (Dyn Target Freq: follows the loudest point within Dyn
 // Range of it).
 enum class DetectMode { kLevel, kVowel, kPitch, kSpectrum };
+inline constexpr double kRatioInfinity = 100.0;
 // Whether the group's threshold, knee and so on apply.
 inline bool UsesGainComputer(DetectMode m) {
   return m == DetectMode::kLevel || m == DetectMode::kSpectrum;
@@ -138,7 +139,15 @@ struct GroupParams {
   double link = 1.0;            // 0..1
   double threshold_db = -20.0;  // dBFS, used at alpha = 0
   double rise_db = 6.0;         // dB above average, used at alpha = 1
-  double knee_db = 0.0;
+  // Gain-target bands: the ratio of the change (compressor or expander,
+  // section 3.B), with Dyn Range as the most it applies.  At or above
+  // kRatioInfinity it is infinite (a limiter or gate).
+  double ratio = 4.0;
+  // Soft knee: the width (dB) of the curve's bend around the threshold.
+  double knee_db = 6.0;
+  // Other targets (Freq, Morph, Shape): reach their full Dyn Range this far
+  // (dB) past the threshold.
+  double span_db = 20.0;
   // Once triggered, how far (dB) the trigger must fall back past the
   // threshold to release (a gate's open/close gap).
   double hysteresis_db = 0.0;

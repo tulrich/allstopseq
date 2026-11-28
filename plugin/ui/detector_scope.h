@@ -84,10 +84,11 @@ class DetectorScope final : public iplug::igraphics::IControl {
         group_(group) {
     SetTooltip(
         "Detector: the white trace is what the detector sees (level at "
-        "Alpha 0, rise above the recent average at Alpha 1). The group fires "
-        "when it crosses the blue threshold line, ramping across the shaded "
-        "knee. The strip below is the group output D (0-100%), grey when no "
-        "band uses this group, with the gain its bands apply now. Drag "
+        "Alpha 0, rise above the recent average at Alpha 1). The group acts "
+        "past the blue threshold line, bending in across the shaded knee. The "
+        "strip below is how far its bands have moved (0-100% of their Dyn "
+        "Range), grey when no band uses this group, with the gain they apply "
+        "now. Drag "
         "up/down to move the threshold. Detect Spectrum adds the input's "
         "16 band levels (100 Hz - 8 kHz) at the right, measured as each "
         "band's trigger: lit where they cross the threshold.");

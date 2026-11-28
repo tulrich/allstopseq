@@ -41,6 +41,7 @@ void Engine::Reset() {
   for (DetectorFilter& f : band_detectors_) f.Reset();
   for (DynamicsGroup& g : groups_) g.Reset();
   for (auto& f : followers_) f = {};
+  group_activity_.fill(-1.0);
   ResetBands();
 }
 
@@ -94,6 +95,9 @@ void Engine::ApplyStaticDesigns(bool snap_now) {
 
 void Engine::ControlUpdate(bool snap_now) {
   const double scale = params_.global.global_scale;
+  // Each group's over through the last control block, for Gain targets.
+  std::array<std::array<double, kNumChannels>, kNumGroups> over;
+  for (int g = 0; g < kNumGroups; ++g) over[g] = groups_[g].TakeBlockOver();
   for (int b = 0; b < kNumBands; ++b) {
     const BandParams& bp = params_.bands[b];
     const bool ms_chan = bp.chan == Chan::kMid || bp.chan == Chan::kSide;
@@ -104,20 +108,41 @@ void Engine::ControlUpdate(bool snap_now) {
       std::array<double, kNumChannels> dyn{};
       if (group < 0 || group >= kNumGroups) return dyn;
       const DynamicsGroup& g = groups_[group];
+      auto& f = followers_[b][slot];
+      const bool gain = target == DynTarget::kGain;
       if (g.spectral()) {
         // The band's own reading (a Vocoder's Shape reads the whole
         // envelope below).
         if (target == DynTarget::kShape) return dyn;
         const double hz = BandCenterHz(bp);
-        DynamicsGroup::SpectralFollower& f = followers_[b][slot];
-        const double t = target == DynTarget::kFreq
-                             ? g.SpectralPeakOffset(hz, range)
-                             : g.SpectralTarget(hz, f);
-        const double d = g.Follow(t, f);
-        return std::array<double, kNumChannels>{d, d};
+        double t = 0.0;
+        if (target == DynTarget::kFreq) {
+          t = g.SpectralPeakOffset(hz, range);
+        } else {
+          const double e = g.SpectralOver(hz, f[0]);
+          t = gain ? DynamicsGroup::GainFraction(g.params(), e, range)
+                   : g.Sweep(e);
+        }
+        const double d = g.Follow(t, f[0], snap_now);
+        dyn = {d, d};
+      } else if (gain && UsesGainComputer(g.params().detect)) {
+        // The ratio's change, up to the range, smoothed per band.
+        std::array<double, kNumChannels> t{};
+        for (int ch = 0; ch < kNumChannels; ++ch) {
+          t[ch] = DynamicsGroup::GainFraction(g.params(), over[group][ch],
+                                              range);
+        }
+        if (ms_chan || mono) t[0] = t[1] = 0.5 * (t[0] + t[1]);
+        for (int ch = 0; ch < kNumChannels; ++ch) {
+          dyn[ch] = g.Follow(t[ch], f[ch], snap_now);
+        }
+      } else {
+        dyn = {g.control(0), g.control(1)};
+        if (ms_chan || mono) dyn[0] = dyn[1] = 0.5 * (dyn[0] + dyn[1]);
       }
-      dyn = {g.control(0), g.control(1)};
-      if (ms_chan || mono) dyn[0] = dyn[1] = 0.5 * (dyn[0] + dyn[1]);
+      group_activity_[group] =
+          std::max({group_activity_[group], std::abs(dyn[0]),
+                    std::abs(dyn[1])});
       return dyn;
     };
     const std::array<double, kNumChannels> dyn_a =

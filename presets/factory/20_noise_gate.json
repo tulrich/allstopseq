@@ -10,14 +10,14 @@
     "groups": [
       {
         "input": "InternalDry",
+        "mode": "Below",
         "scFilter": "HP",
         "scHz": 60,
         "rmsWindowMs": 10,
-        "alpha": 0.0,
-        "thresholdDb": -45,
+        "thresholdDb": -51,
+        "ratio": "inf",
         "kneeDb": 0,
         "hysteresisDb": 6,
-        "mode": "Above",
         "attackMs": 0.5,
         "holdMs": 40,
         "releaseMs": 120
@@ -30,9 +30,9 @@
       {},
       {
         "type": "Gain",
-        "y": -60,
+        "y": 0,
         "dynGroup": 0,
-        "dynRange": 60
+        "dynRange": -60
       }
     ]
   }

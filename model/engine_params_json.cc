@@ -151,7 +151,13 @@ void ApplyEngineParamsJson(const json& j, EngineParams& p) {
       Read(g, "link", gp.link);
       Read(g, "thresholdDb", gp.threshold_db);
       Read(g, "riseDb", gp.rise_db);
+      if (g.contains("ratio") && g["ratio"] == "inf") {
+        gp.ratio = kRatioInfinity;
+      } else {
+        Read(g, "ratio", gp.ratio);
+      }
       Read(g, "kneeDb", gp.knee_db);
+      Read(g, "spanDb", gp.span_db);
       Read(g, "hysteresisDb", gp.hysteresis_db);
       Read(g, "attackMs", gp.attack_ms);
       Read(g, "holdMs", gp.hold_ms);
@@ -263,7 +269,13 @@ json EngineParamsToJson(const EngineParams& p) {
     Write(j, "link", gp.link, d.link);
     Write(j, "thresholdDb", gp.threshold_db, d.threshold_db);
     Write(j, "riseDb", gp.rise_db, d.rise_db);
+    if (gp.ratio >= kRatioInfinity) {
+      j["ratio"] = "inf";
+    } else {
+      Write(j, "ratio", gp.ratio, d.ratio);
+    }
     Write(j, "kneeDb", gp.knee_db, d.knee_db);
+    Write(j, "spanDb", gp.span_db, d.span_db);
     Write(j, "hysteresisDb", gp.hysteresis_db, d.hysteresis_db);
     Write(j, "attackMs", gp.attack_ms, d.attack_ms);
     Write(j, "holdMs", gp.hold_ms, d.hold_ms);

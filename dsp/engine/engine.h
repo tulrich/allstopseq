@@ -53,9 +53,18 @@ class Engine {
   // A Vocoder band's current shape (flat for other types).
   const VocoderShape& vocoder_shape(int b) const { return vocoder_shapes_[b]; }
   // The control values last applied to band b's Dyn A (slot 0) and Dyn B
-  // (slot 1): the group's D, or for a Spectrum group the band's own reading
-  // (in [-1, 1] for Dyn Target Freq).  Of the two channels, the larger.
+  // (slot 1): the fraction of its Dyn Range the assignment applies (the
+  // group's D, or the band's own reading for a Gain target or a Spectrum
+  // group; in [-1, 1] for a Spectrum group's Dyn Target Freq).  Of the two
+  // channels, the larger.
   double band_control(int b, int slot) const { return band_controls_[b][slot]; }
+  // The largest band control (in magnitude) following group g since the
+  // last call, or -1 if no band follows it.
+  double TakeGroupActivity(int g) {
+    const double a = group_activity_[g];
+    group_activity_[g] = -1.0;
+    return a;
+  }
 
  private:
   using Frame = std::array<double, kNumChannels>;
@@ -90,10 +99,13 @@ class Engine {
   std::array<DynamicsGroup, kNumGroups> groups_{};
   std::array<bool, kNumGroups> group_active_{};
   bool run_idle_groups_ = true;
-  // Each band's readings of Spectrum groups (Dyn A, Dyn B), the controls
-  // last applied, and a Vocoder's shape.
-  std::array<std::array<DynamicsGroup::SpectralFollower, 2>, kNumBands>
+  // Each band's own smoothing per assignment (Dyn A, Dyn B) and channel,
+  // for Gain targets and Spectrum readings; the controls last applied; each
+  // group's activity; and a Vocoder's shape.
+  std::array<std::array<std::array<DynamicsGroup::Follower, kNumChannels>, 2>,
+             kNumBands>
       followers_{};
+  std::array<double, kNumGroups> group_activity_{-1.0, -1.0, -1.0, -1.0};
   std::array<std::array<double, 2>, kNumBands> band_controls_{};
   std::array<VocoderShape, kNumBands> vocoder_shapes_{};
   std::array<MatchDesigner, kNumBands> match_designers_{};

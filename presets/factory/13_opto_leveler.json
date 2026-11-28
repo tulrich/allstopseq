@@ -7,19 +7,19 @@
     "groups": [
       {
         "input": "InternalDry",
-        "alpha": 0.0,
         "mode": "Above",
-        "thresholdDb": -14,
-        "kneeDb": 24,
+        "thresholdDb": -26,
+        "ratio": 1.5,
+        "kneeDb": 12,
         "attackMs": 10,
         "releaseMs": 60
       },
       {
         "input": "InternalDry",
-        "alpha": 0.0,
         "mode": "Above",
-        "thresholdDb": -14,
-        "kneeDb": 24,
+        "thresholdDb": -26,
+        "ratio": 1.5,
+        "kneeDb": 12,
         "attackMs": 10,
         "releaseMs": 1500
       }
@@ -33,9 +33,9 @@
         "type": "Gain",
         "y": 5,
         "dynGroup": 0,
-        "dynRange": -8,
+        "dynRange": -15,
         "dynBGroup": 1,
-        "dynBRange": -8
+        "dynBRange": -15
       }
     ]
   }

@@ -8,10 +8,11 @@
       {
         "input": "ExternalSC",
         "alpha": 0.0,
-        "thresholdDb": -24,
-        "kneeDb": 24,
+        "thresholdDb": -36,
+        "kneeDb": 0,
         "attackMs": 2,
-        "releaseMs": 60
+        "releaseMs": 60,
+        "spanDb": 24
       }
     ],
     "bands": [

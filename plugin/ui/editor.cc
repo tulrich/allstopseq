@@ -341,12 +341,13 @@ void Editor::BuildPanel() {
     group_fields_.push_back({f, c});
   };
   add(0, GroupField::kAttack, "Attack",
-      "How fast D rises toward the trigger's target (Vowel/Pitch: toward the "
-      "tracked value).");
+      "How fast the group responds as the level rises (Vowel/Pitch: toward "
+      "a higher tracked value). A compressor's attack, a gate's opening.");
   add(0, GroupField::kHold, "Hold",
-      "How long D holds before releasing once the trigger drops.");
+      "How long the group holds before releasing once the level drops.");
   add(0, GroupField::kRelease, "Release",
-      "How fast D falls back (Vowel/Pitch: toward a lower tracked value).");
+      "How fast the group responds as the level falls (Vowel/Pitch: toward a "
+      "lower tracked value). A compressor's release, a gate's closing.");
   add(0, GroupField::kLink, "Link",
       "Stereo link: 100% detects L and R together, 0% separately.");
   add(1, GroupField::kThreshold, "Threshold",
@@ -354,8 +355,16 @@ void Editor::BuildPanel() {
   add(1, GroupField::kRise, "Rise",
       "dB above the recent average a transient must jump at Alpha 1. Greyed "
       "at Alpha 0.");
+  add(1, GroupField::kRatio, "Ratio",
+      "Gain targets: dB in per dB of change, like a compressor (Mode Above, "
+      "a cut) or an expander/gate (Mode Below, a cut). The band's Dyn Range "
+      "is the most it changes. Infinity: a limiter or gate.");
   add(1, GroupField::kKnee, "Knee",
-      "Width (dB) of the ramp around the threshold; 0 = hard on/off.");
+      "Soft knee: the width (dB) of the bend around the threshold; 0 = "
+      "hard knee.");
+  add(1, GroupField::kSpan, "Span",
+      "Freq, Morph and Shape targets: how far (dB) past the threshold the "
+      "band reaches its full Dyn Range.");
   add(1, GroupField::kHysteresis, "Hyst",
       "Hysteresis: once the trigger fires, how far (dB) it must fall back "
       "past the threshold to release. Keeps a gate from chattering on "
@@ -631,7 +640,7 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
 
   std::vector<PanelSection> spec(3);
   spec[0] = {2, sections_[0].want_open, sections_[0].priority};
-  spec[1] = {level ? 4 : 0, level && sections_[1].want_open,
+  spec[1] = {level ? 5 : 0, level && sections_[1].want_open,
              sections_[1].priority};
   spec[2] = {3, sections_[2].want_open, sections_[2].priority};
   const PanelLayout P = ComputePanelLayout(L.panel, spec, warn, true);
@@ -706,6 +715,7 @@ std::string Editor::TriggerSummary(const ParamValues& v, int group) const {
   std::string s =
       Display(id(v[id(GroupField::kAlpha)] >= 0.5 ? GroupField::kRise
                                                   : GroupField::kThreshold));
+  s += " \xc2\xb7 " + Display(id(GroupField::kRatio));
   if (v[id(GroupField::kKnee)] > 0.0) {
     s += " \xc2\xb7 knee " + Display(id(GroupField::kKnee));
   }
@@ -875,7 +885,9 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
         enabled = level && alpha > 0.0;  // Greyed at alpha = 0.
         break;
       case GroupField::kHold:
+      case GroupField::kRatio:
       case GroupField::kKnee:
+      case GroupField::kSpan:
       case GroupField::kHysteresis:
       case GroupField::kMode:
       case GroupField::kAlpha:

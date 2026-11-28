@@ -21,12 +21,26 @@ void DynamicsGroup::Reset() {
   sig_a_.fill(kFloorPower);
   sig_b_.fill(kFloorPower);
   control_.fill(0.0);
-  trigger_.fill(0.0);
   filtered_.fill(0.0);
   hold_.fill(0);
   engaged_.fill(false);
   tracker_.Reset();
   spectrum_.Reset();
+  fresh_ = true;
+  ResetOver();
+}
+
+void DynamicsGroup::ResetOver() {
+  // The silent floor, so that bands starting out snap to where it puts them
+  // (a gate closed).
+  const double floor_db = 10.0 * std::log10(kFloorPower);
+  trigger_.fill(floor_db - p_.alpha * floor_db);
+  for (int ch = 0; ch < kNumChannels; ++ch) {
+    engaged_[ch] = false;
+    over_[ch] = block_over_[ch] = OverDb(trigger_[ch], teff_, p_.knee_db,
+                                         p_.mode, p_.hysteresis_db,
+                                         engaged_[ch]);
+  }
 }
 
 void DynamicsGroup::DesignScFilter(bool snap_now) {
@@ -75,36 +89,28 @@ void DynamicsGroup::SetParams(const GroupParams& p) {
   hold_blocks_ = hold_samples_ / kControlBlock;
   spectrum_.SetBallistics(p_.attack_ms, p_.release_ms);
   teff_ = (1.0 - p_.alpha) * p_.threshold_db + p_.alpha * p_.rise_db;
+  inv_span_ = p_.span_db > 0.0 ? 1.0 / p_.span_db : 0.0;
+  if (fresh_) ResetOver();
   tracker_.set_mode(p_.detect);
   DesignScFilter(!initialized_);
   initialized_ = true;
 }
 
-double DynamicsGroup::GainComputer(double trigger_db, double teff_db,
-                                   double knee_db, TriggerMode mode) {
-  const double over =
-      mode == TriggerMode::kAbove ? trigger_db - teff_db : teff_db - trigger_db;
-  if (knee_db <= 0.0) return over > 0.0 ? 1.0 : 0.0;
-  return std::clamp(over / knee_db + 0.5, 0.0, 1.0);
+double DynamicsGroup::GainFraction(const GroupParams& p, double over_db,
+                                   double range_db) {
+  if (range_db == 0.0 || over_db <= 0.0) return 0.0;
+  const bool compress = (p.mode == TriggerMode::kAbove) == (range_db < 0.0);
+  const double ratio = std::max(p.ratio, 1.0);
+  const bool infinite = ratio >= kRatioInfinity;
+  const double slope = compress ? (infinite ? 1.0 : 1.0 - 1.0 / ratio)
+                                : (infinite ? 1e9 : ratio - 1.0);
+  return std::min(slope * over_db / std::abs(range_db), 1.0);
 }
 
-double DynamicsGroup::GainComputer(double trigger_db, double teff_db,
-                                   double knee_db, TriggerMode mode,
-                                   double hysteresis_db, bool& engaged) {
-  // Moving the trigger is moving the threshold the other way.
-  const double back = engaged ? std::max(hysteresis_db, 0.0) : 0.0;
-  const double shifted =
-      mode == TriggerMode::kAbove ? trigger_db + back : trigger_db - back;
-  const double over =
-      mode == TriggerMode::kAbove ? shifted - teff_db : teff_db - shifted;
-  engaged = over > 0.0;
-  return GainComputer(shifted, teff_db, knee_db, mode);
-}
-
-double DynamicsGroup::SpectralTarget(double hz, SpectralFollower& f) const {
+double DynamicsGroup::SpectralOver(double hz, Follower& f) const {
   const double mean = p_.alpha > 0.0 ? spectrum_.MeanDb() : 0.0;
-  return GainComputer(spectrum_.DbAt(hz) - p_.alpha * mean, teff_, p_.knee_db,
-                      p_.mode, p_.hysteresis_db, f.engaged);
+  return OverDb(spectrum_.DbAt(hz) - p_.alpha * mean, teff_, p_.knee_db,
+                p_.mode, p_.hysteresis_db, f.engaged);
 }
 
 double DynamicsGroup::SpectralPeakOffset(double hz, double range_oct) const {
@@ -115,8 +121,14 @@ double DynamicsGroup::SpectralPeakOffset(double hz, double range_oct) const {
                     -1.0, 1.0);
 }
 
-double DynamicsGroup::Follow(double target, SpectralFollower& f) const {
-  if (target >= f.d) {
+double DynamicsGroup::Follow(double target, Follower& f, bool snap) const {
+  if (snap) {
+    f.hold = 0;
+    return f.d = target;
+  }
+  // The over grows with the level Above and shrinks with it Below.
+  const bool rising = (p_.mode == TriggerMode::kAbove) == (target > f.d);
+  if (target != f.d && rising) {
     f.d += block_attack_ * (target - f.d);
     f.hold = hold_blocks_;
   } else if (f.hold > 0) {
@@ -128,6 +140,7 @@ double DynamicsGroup::Follow(double target, SpectralFollower& f) const {
 }
 
 void DynamicsGroup::Process(double in0, double in1) {
+  fresh_ = false;
   filtered_[0] = sc_[0].Process(in0).y;
   filtered_[1] = sc_[1].Process(in1).y;
   const double p0 = filtered_[0] * filtered_[0];
@@ -143,7 +156,8 @@ void DynamicsGroup::Process(double in0, double in1) {
   // Linked channels usually carry identical state: compute it once.
   const bool same = pw[0] == pw[1] && sig_a_[0] == sig_a_[1] &&
                     sig_b_[0] == sig_b_[1] && control_[0] == control_[1] &&
-                    hold_[0] == hold_[1] && engaged_[0] == engaged_[1];
+                    hold_[0] == hold_[1] && engaged_[0] == engaged_[1] &&
+                    block_over_[0] == block_over_[1];
   for (int ch = 0; ch < (same ? 1 : kNumChannels); ++ch) {
     sig_a_[ch] += coeff_a_ * (pw[ch] - sig_a_[ch]);
     sig_b_[ch] += coeff_b_ * (pw[ch] - sig_b_[ch]);
@@ -161,9 +175,15 @@ void DynamicsGroup::Process(double in0, double in1) {
       meter_.control_max = std::max(meter_.control_max, d);
       continue;
     }
-    const double target = GainComputer(trigger_[ch], teff_, p_.knee_db,
-                                       p_.mode, p_.hysteresis_db, engaged_[ch]);
-    if (target >= d) {
+    const double over = OverDb(trigger_[ch], teff_, p_.knee_db, p_.mode,
+                               p_.hysteresis_db, engaged_[ch]);
+    over_[ch] = over;
+    block_over_[ch] = p_.mode == TriggerMode::kAbove
+                          ? std::max(block_over_[ch], over)
+                          : std::min(block_over_[ch], over);
+    const double target = Sweep(over);
+    // Attack while the level rises: the over grows Above, shrinks Below.
+    if (target != d && (p_.mode == TriggerMode::kAbove) == (target > d)) {
       d += coeff_attack_ * (target - d);
       hold_[ch] = hold_samples_;
     } else if (hold_[ch] > 0) {
@@ -178,6 +198,7 @@ void DynamicsGroup::Process(double in0, double in1) {
   if (same) {
     sig_a_[1] = sig_a_[0], sig_b_[1] = sig_b_[0];
     trigger_[1] = trigger_[0], control_[1] = control_[0];
+    over_[1] = over_[0], block_over_[1] = block_over_[0];
     hold_[1] = hold_[0], engaged_[1] = engaged_[0];
   }
   meter_.valid = true;

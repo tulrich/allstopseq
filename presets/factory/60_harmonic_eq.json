@@ -11,10 +11,11 @@
         "releaseMs": 10
       },
       {
-        "thresholdDb": -40,
-        "kneeDb": 18,
+        "thresholdDb": -45,
+        "kneeDb": 6,
         "attackMs": 5,
-        "releaseMs": 150
+        "releaseMs": 150,
+        "ratio": "inf"
       }
     ],
     "bands": [

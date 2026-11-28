@@ -13,6 +13,9 @@ namespace {
 
 // UI detents (SnapParamValue).
 constexpr double kLevelDetentDb = 0.25;
+// Ratios snap to 0.1 below this and to whole numbers above.
+constexpr double kFineRatioLimit = 10.0;
+constexpr double kRatioDetent = 0.1;
 // Times ("ms") snap to their step below this and to 1 ms above.
 constexpr double kFineTimeLimitMs = 10.0;
 
@@ -179,7 +182,12 @@ std::vector<ParamSpec> MakeTable() {
     at(GroupField::kRise) = Continuous(k + "rise_db", n + "Rise", g, 0.0, 30.0,
                                        6.0, "dB", false, kLevelDetentDb);
     at(GroupField::kKnee) = Continuous(k + "knee_db", n + "Knee", g, 0.0, 30.0,
-                                       0.0, "dB", false, kLevelDetentDb);
+                                       6.0, "dB", false, kLevelDetentDb);
+    at(GroupField::kRatio) =
+        Continuous(k + "ratio", n + "Ratio", g, 1.0, kRatioInfinity, 4.0,
+                   kRatioUnit, true, kRatioDetent);
+    at(GroupField::kSpan) = Continuous(k + "span_db", n + "Span", g, 1.0, 60.0,
+                                       20.0, "dB", false, kLevelDetentDb);
     at(GroupField::kHysteresis) =
         Continuous(k + "hysteresis_db", n + "Hysteresis", g, 0.0, 30.0, 0.0,
                    "dB", false, kLevelDetentDb);
@@ -352,7 +360,9 @@ EngineParams BuildEngineParams(const ParamValues& v, bool mono_output) {
     gp.link = at(GroupField::kLink) / 100.0;
     gp.threshold_db = at(GroupField::kThreshold);
     gp.rise_db = at(GroupField::kRise);
+    gp.ratio = at(GroupField::kRatio);
     gp.knee_db = at(GroupField::kKnee);
+    gp.span_db = at(GroupField::kSpan);
     gp.hysteresis_db = at(GroupField::kHysteresis);
     gp.mode = static_cast<TriggerMode>(Int(at(GroupField::kMode)));
     gp.attack_ms = at(GroupField::kAttack);
@@ -419,7 +429,9 @@ ParamValues ValuesFromEngineParams(const EngineParams& p) {
     set(GroupField::kLink, gp.link * 100.0);
     set(GroupField::kThreshold, gp.threshold_db);
     set(GroupField::kRise, gp.rise_db);
+    set(GroupField::kRatio, gp.ratio);
     set(GroupField::kKnee, gp.knee_db);
+    set(GroupField::kSpan, gp.span_db);
     set(GroupField::kHysteresis, gp.hysteresis_db);
     set(GroupField::kMode, static_cast<int>(gp.mode));
     set(GroupField::kAttack, gp.attack_ms);
@@ -471,7 +483,8 @@ double SnapParamValue(const ParamValues& values, int id, double value) {
   if (s.kind == ParamKind::kContinuous) {
     if (s.step <= 0.0) return value;
     double detent = s.step;
-    if (s.unit == "ms" && value >= kFineTimeLimitMs) {
+    if ((s.unit == "ms" && value >= kFineTimeLimitMs) ||
+        (s.unit == kRatioUnit && value >= kFineRatioLimit)) {
       detent = std::max(detent, 1.0);
     }
     return std::clamp(SnapTo(value, detent), s.min, s.max);
@@ -506,6 +519,7 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
     case ParamKind::kBool:
       return s.enum_labels[std::clamp(Int(value), 0, static_cast<int>(s.max))];
     case ParamKind::kContinuous:
+      if (s.unit == kRatioUnit) return FormatRatio(value);
       if (s.unit.empty()) {
         std::snprintf(buf, sizeof(buf), "%.2f", value);
       } else {
@@ -529,8 +543,28 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
   return FormatSlotValue(*m, SlotToPhysical(*m, value));
 }
 
+std::string FormatRatio(double ratio) {
+  if (ratio >= kRatioInfinity) return "\xe2\x88\x9e:1";
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), "%.1f:1", ratio);
+  return buf;
+}
+
+std::optional<double> ParseRatio(const std::string& text) {
+  if (text.find("inf") != std::string::npos ||
+      text.find("\xe2\x88\x9e") != std::string::npos) {
+    return kRatioInfinity;
+  }
+  const char* s = text.c_str();
+  char* end = nullptr;
+  const double v = std::strtod(s, &end);
+  if (end == s || !std::isfinite(v)) return std::nullopt;
+  return std::clamp(v, 1.0, kRatioInfinity);
+}
+
 std::optional<double> ParseSlotText(const ParamValues& values, int id,
                                     const std::string& text) {
+  if (ParamTable()[id].unit == kRatioUnit) return ParseRatio(text);
   if (ParamTable()[id].kind == ParamKind::kOption) {
     const std::vector<std::string> labels =
         OptionLabels(BandTypeOf(values, id / kNumBandFields));

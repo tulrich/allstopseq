@@ -7,10 +7,10 @@
     "groups": [
       {
         "input": "InternalDry",
-        "alpha": 0.0,
-        "mode": "Above",
-        "thresholdDb": -30,
-        "kneeDb": 24,
+        "mode": "Below",
+        "thresholdDb": -18,
+        "ratio": 2,
+        "kneeDb": 6,
         "attackMs": 2,
         "releaseMs": 150
       }
@@ -22,9 +22,9 @@
       {},
       {
         "type": "Gain",
-        "y": 12,
+        "y": 0,
         "dynGroup": 0,
-        "dynRange": -12
+        "dynRange": 12
       }
     ]
   }

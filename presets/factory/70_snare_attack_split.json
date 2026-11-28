@@ -15,10 +15,11 @@
         "scHz": 2000,
         "alpha": 1.0,
         "rmsWindowMs": 50,
-        "riseDb": 10,
-        "kneeDb": 12,
+        "riseDb": 4,
+        "kneeDb": 0,
         "attackMs": 0.5,
-        "releaseMs": 30
+        "releaseMs": 30,
+        "ratio": 6
       }
     ],
     "bands": [
