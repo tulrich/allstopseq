@@ -123,6 +123,15 @@ TEST_CASE("The dynamics panel folds sections to fit", "[layout]") {
     if (P.sections[2].open) REQUIRE(P.sections[1].open);
     if (P.sections[1].open) REQUIRE(P.sections[0].open);
   }
+  // The section opened last stays open, the scope giving way, as long as it
+  // fits at all.
+  const std::vector<PanelSection> trigger_last = {
+      {2, true, 3}, {5, true, 4}, {3, true, 1}};
+  const PanelLayout short_panel =
+      ComputePanelLayout({0, 0, 330, 440}, trigger_last, false, true);
+  REQUIRE(short_panel.sections[1].open);
+  REQUIRE_FALSE(short_panel.sections[0].open);
+  REQUIRE_FALSE(short_panel.sections[2].open);
   // A tall panel has room for everything, including the scope.
   const PanelLayout tall =
       ComputePanelLayout({0, 0, 330, 900}, sections, false, true);

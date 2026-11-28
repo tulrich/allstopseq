@@ -181,12 +181,21 @@ PanelLayout ComputePanelLayout(const Rect& panel,
   // stays while sections can fold to make room.
   auto scope_min = [&] { return P.show_scope ? kScopeHeight + 8.f : 0.f; };
   // Fold the lowest-priority open sections until everything fits, then
-  // drop the scope.
+  // drop the scope, and only then fold the highest-priority one (the one
+  // opened last, which mustn't fold as it's clicked open).
+  int keep = -1;
+  for (size_t i = 0; i < sections.size(); ++i) {
+    if (open[i] && (keep < 0 || sections[i].fold_priority >
+                                    sections[keep].fold_priority)) {
+      keep = static_cast<int>(i);
+    }
+  }
   while (below() + scope_min() > avail) {
     int fold = -1;
     for (size_t i = 0; i < sections.size(); ++i) {
-      if (open[i] && (fold < 0 || sections[i].fold_priority <
-                                      sections[fold].fold_priority)) {
+      if (open[i] && static_cast<int>(i) != keep &&
+          (fold < 0 ||
+           sections[i].fold_priority < sections[fold].fold_priority)) {
         fold = static_cast<int>(i);
       }
     }
@@ -194,6 +203,8 @@ PanelLayout ComputePanelLayout(const Rect& panel,
       open[fold] = false;
     } else if (P.show_scope) {
       P.show_scope = false;
+    } else if (keep >= 0 && open[keep]) {
+      open[keep] = false;
     } else {
       break;
     }
