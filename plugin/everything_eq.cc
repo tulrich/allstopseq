@@ -55,9 +55,13 @@ EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
 
 #if IPLUG_EDITOR
 #if defined(APP_API)
-  // For screenshots: EEQ_EDITOR_SIZE=WxH, EEQ_PRESET=<preset index>.
+  // For screenshots: EEQ_EDITOR_SIZE=WxH, EEQ_PRESET=<preset index>,
+  // EEQ_BAND=<selected band, from 1>.
   if (const char* preset = std::getenv("EEQ_PRESET")) {
     LoadPreset(std::atoi(preset), nullptr);
+  }
+  if (const char* band = std::getenv("EEQ_BAND")) {
+    selected_band_ = std::clamp(std::atoi(band) - 1, 0, kNumBands - 1);
   }
   if (const char* size = std::getenv("EEQ_EDITOR_SIZE")) {
     int w = 0, h = 0;

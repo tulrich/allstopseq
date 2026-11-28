@@ -277,12 +277,12 @@ TEST_CASE("Display text follows the band type", "[params]") {
   const int y = BandParamId(0, BandField::kY);
   v[type] = static_cast<int>(BandType::kPeak);
   REQUIRE(FormatParamValue(v, x, 0.5) == "1.00 kHz");
-  REQUIRE(FormatParamValue(v, y, 0.75) == "+15.0 dB");
-  // Quarter-dB detents show a second place only when they need it.
+  REQUIRE(FormatParamValue(v, y, 0.75) == "+15.00 dB");
+  // Levels show two places (they move in quarter dB).
   const SlotMapping gain = *SlotMappingFor(BandType::kPeak, Slot::kY);
   REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, 3.25)) == "+3.25 dB");
   REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, -0.75)) == "-0.75 dB");
-  REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, 3.5)) == "+3.5 dB");
+  REQUIRE(FormatParamValue(v, y, SlotFromPhysical(gain, 3.5)) == "+3.50 dB");
   REQUIRE(FormatParamValue(v, GroupParamId(0, GroupField::kThreshold),
                            -20.25) == "-20.25 dB");
   v[type] = static_cast<int>(BandType::kVowel);
@@ -357,7 +357,7 @@ TEST_CASE("Slot display text parses back consistently", "[params]") {
   REQUIRE_FALSE(ParseSlotText(v, x, "loud"));
   // Only the BP floor reads as -inf; Dyn Range at its minimum is a number.
   REQUIRE(FormatParamValue(v, BandParamId(0, BandField::kDynRange), 0.0) ==
-          "-60.0 dB");
+          "-60.00 dB");
 }
 
 TEST_CASE("UI edits snap to each parameter's detents", "[params]") {

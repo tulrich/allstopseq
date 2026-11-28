@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "IControl.h"
@@ -84,6 +86,11 @@ class EqGraph final : public iplug::igraphics::IControl {
 
   // Called from the plugin's idle loop.
   void Refresh() {
+    if (!readout_.empty() && !readout_held_ &&
+        std::chrono::steady_clock::now() >= readout_until_) {
+      readout_.clear();
+      SetDirty(false);
+    }
     const ParamValues v = model_.Values();
     const GroupControls live = model_.LiveControls();
     const LiveBands bands = model_.LiveBandState();
@@ -188,6 +195,7 @@ class EqGraph final : public iplug::igraphics::IControl {
           theme::Text(theme::kSmall, theme::kBackground, ig::EAlign::Center),
           label.c_str(), ig::IRECT(p->x - 8, p->y - 6, p->x + 8, p->y + 6));
     }
+    DrawReadout(g);
   }
 
   void OnMouseDown(float x, float y,
@@ -202,6 +210,20 @@ class EqGraph final : public iplug::igraphics::IControl {
       return;
     }
     drag_dyn_ = HitDynHandle(x, y);
+    if (drag_dyn_ >= 0 && mod.A && HandleGroup(drag_dyn_) >= 0) {
+      // Option on a Dyn handle: the group's Threshold (Rise at Alpha >= 0.5).
+      const int group = HandleGroup(drag_dyn_);
+      drag_dyn_ = -1;
+      const ParamValues v = model_.Values();
+      const double alpha = v[GroupParamId(group, GroupField::kAlpha)];
+      drag_group_id_ = GroupParamId(
+          group, alpha >= 0.5 ? GroupField::kRise : GroupField::kThreshold);
+      drag_group_weight_ = alpha >= 0.5 ? alpha : 1.0 - alpha;
+      drag_group_plain_ = v[drag_group_id_];
+      model_.BeginEdit(drag_group_id_);
+      ShowReadout(GroupParamText(drag_group_id_), x, y, true);
+      return;
+    }
     drag_band_ = drag_dyn_ >= 0 ? model_.SelectedBand() : HitNode(x, y);
     if (drag_band_ < 0) return;
     model_.SelectBand(drag_band_);
@@ -220,36 +242,53 @@ class EqGraph final : public iplug::igraphics::IControl {
               : SlotToPhysical(DynRangeMapping(DynTargetOf(drag_dyn_)),
                                values_[DynRangeId(drag_band_, drag_dyn_)]);
       for (int id : DragParams(drag_band_)) model_.BeginEdit(id);
-      SetDirty(false);
+      ShowReadout(DragText(), x, y, true);
       return;
     }
     for (int id : DragParams(drag_band_)) model_.BeginEdit(id);
-    SetDirty(false);
+    ShowReadout(DragText(), x, y, true);
   }
 
   void OnMouseDrag(float x, float y, float dx, float dy,
                    const iplug::igraphics::IMouseMod& mod) override {
-    if (drag_band_ < 0) return;
     const float gear = mod.S ? 0.1f : 1.f;
+    if (drag_group_id_ >= 0) {
+      // On the graph's dB scale, up raises it; the parameter moves by T_eff's
+      // move over its weight, accumulated unsnapped.
+      const ParamSpec& spec = ParamTable()[drag_group_id_];
+      drag_group_plain_ = std::clamp(
+          drag_group_plain_ - dy * gear * 2.0 * kRangeDb / mRECT.H() /
+                                  std::max(drag_group_weight_, 0.05),
+          spec.min, spec.max);
+      SetPlain(drag_group_id_, drag_group_plain_);
+      ShowReadout(GroupParamText(drag_group_id_), x, y, true);
+      return;
+    }
+    if (drag_band_ < 0) return;
     drag_x_ += dx * gear;
     drag_y_ += dy * gear;
     if (drag_dyn_ >= 0) {
       DragDynRange(dx * gear, dy * gear);
-      Refresh();
-      return;
-    }
-    if (drag_edge_ >= 0) {
+    } else if (drag_edge_ >= 0) {
       DragEdge();
-      Refresh();
-      return;
+    } else {
+      DragNodeX(dx * gear);
+      DragNodeY(dy * gear);
     }
-    DragNodeX(dx * gear);
-    DragNodeY(dy * gear);
     Refresh();
+    ShowReadout(DragText(), x, y, true);
   }
 
   void OnMouseUp(float x, float y,
                  const iplug::igraphics::IMouseMod& mod) override {
+    readout_held_ = false;
+    readout_until_ = std::chrono::steady_clock::now();
+    if (drag_group_id_ >= 0) {
+      model_.EndEdit(drag_group_id_);
+      drag_group_id_ = -1;
+      SetDirty(false);
+      return;
+    }
     if (drag_band_ < 0) return;
     for (int id : DragParams(drag_band_)) model_.EndEdit(id);
     drag_band_ = -1;
@@ -258,8 +297,67 @@ class EqGraph final : public iplug::igraphics::IControl {
     SetDirty(false);
   }
 
+  // Hovering a Dyn handle shows what it does.
+  void OnMouseOver(float x, float y,
+                   const iplug::igraphics::IMouseMod& mod) override {
+    IControl::OnMouseOver(x, y, mod);
+    const int dyn = HitDynHandle(x, y);
+    if (dyn >= 0) {
+      const bool gain = DynTargetOfSelected(dyn) == DynTarget::kGain;
+      ShowReadout(std::string(dyn == 0 ? "A" : "B") + ": drag " +
+                      (gain ? "Max" : "Amount") + " \xc2\xb7 scroll " +
+                      (gain ? "Ratio" : "Span") +
+                      " \xc2\xb7 Option-drag Threshold \xc2\xb7 "
+                      "Option-scroll Knee",
+                  x, y, true);
+      hint_shown_ = true;
+    } else if (hint_shown_) {
+      hint_shown_ = false;
+      readout_held_ = false;
+      readout_until_ = std::chrono::steady_clock::now();
+    }
+  }
+
+  void OnMouseOut() override {
+    IControl::OnMouseOut();
+    if (hint_shown_) {
+      hint_shown_ = false;
+      readout_.clear();
+      readout_held_ = false;
+      SetDirty(false);
+    }
+  }
+
   void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& mod,
                     float d) override {
+    // On a Dyn handle: its group's Ratio (Gain) or Span (other targets), or
+    // with Option its Knee.
+    if (const int dyn = HitDynHandle(x, y); dyn >= 0) {
+      const int group = HandleGroup(dyn);
+      if (group < 0) return;
+      const GroupField f = mod.A ? GroupField::kKnee
+                           : DynTargetOfSelected(dyn) == DynTarget::kGain
+                               ? GroupField::kRatio
+                               : GroupField::kSpan;
+      const int id = GroupParamId(group, f);
+      const ParamSpec& spec = ParamTable()[id];
+      const double v = model_.Values()[id];
+      double next = v;
+      if (f == GroupField::kRatio) {
+        // In ratio steps: about 10% per notch (1% with Shift).
+        next = v * std::pow(mod.S ? 1.01 : 1.1, d);
+        // At least one detent, so a notch never snaps back.
+        const double detent = v >= 10.0 ? 1.0 : 0.1;
+        if (std::abs(next - v) < detent) next = v + (d > 0 ? detent : -detent);
+      } else {
+        next = v + d * (mod.S ? 0.25 : 1.0);  // dB
+      }
+      model_.SetValueGesture(id, ToNormalized(id, std::clamp(next, spec.min,
+                                                             spec.max)));
+      Refresh();
+      ShowReadout(GroupParamText(id), x, y, false);
+      return;
+    }
     int band = HitNode(x, y);
     if (band < 0) band = model_.SelectedBand();
     if (band < 0 || !SlotMappingFor(params_.bands[band].type, Slot::kZ)) {
@@ -270,6 +368,7 @@ class EqGraph final : public iplug::igraphics::IControl {
     model_.SetValueGesture(z_id,
                            std::clamp(values_[z_id] + d * step, 0.0, 1.0));
     Refresh();
+    ShowReadout(ParamText(z_id), x, y, false);
   }
 
   // Double-clicking a node turns its band on or off (Bypass), as in
@@ -288,6 +387,85 @@ class EqGraph final : public iplug::igraphics::IControl {
   // Cmd on Mac (which iPlug reports as both buttons) or Ctrl.
   static bool DynBModifier(const iplug::igraphics::IMouseMod& mod) {
     return mod.C || (mod.L && mod.R);
+  }
+
+  // The group Dyn assignment `dyn` of the selected band follows, if it uses
+  // the gain computer (a level or Spectrum group), else -1.
+  int HandleGroup(int dyn) const {
+    const int band = model_.SelectedBand();
+    if (band < 0) return -1;
+    const BandParams& bp = params_.bands[band];
+    const int g = dyn == 0 ? bp.dyn_group : bp.dyn_b_group;
+    if (g < 0 || g >= kNumGroups) return -1;
+    return UsesGainComputer(params_.groups[g].detect) ? g : -1;
+  }
+  DynTarget DynTargetOfSelected(int dyn) const {
+    const BandParams& bp = params_.bands[std::max(0, model_.SelectedBand())];
+    return dyn == 0 ? bp.dyn_target : bp.dyn_b_target;
+  }
+
+  double ToNormalized(int id, double plain) {
+    return GetDelegate()->GetParam(id)->ToNormalized(plain);
+  }
+  void SetPlain(int id, double plain) { model_.SetEdit(id, ToNormalized(id, plain)); }
+
+  // "1.20 kHz", "+3.25 dB", for the readout.
+  std::string ParamText(int id) const {
+    const ParamValues v = model_.Values();
+    return FormatParamValue(v, id, v[id]);
+  }
+  // "G1 Ratio 4.0:1".
+  std::string GroupParamText(int id) const {
+    return ParamTable()[id].name + " " + ParamText(id);
+  }
+  // What the current band drag edits.
+  std::string DragText() const {
+    if (drag_band_ < 0) return {};
+    const auto id = [&](BandField f) { return BandParamId(drag_band_, f); };
+    if (drag_dyn_ >= 0) {
+      const bool gain = DynTargetOf(drag_dyn_) == DynTarget::kGain;
+      return std::string(drag_dyn_ == 0 ? "A " : "B ") +
+             (gain ? "Max " : "Amount ") +
+             ParamText(DynRangeId(drag_band_, drag_dyn_));
+    }
+    const BandParams& bp = params_.bands[drag_band_];
+    std::string text;
+    if (SlotMappingFor(bp.type, Slot::kX)) text = ParamText(id(BandField::kX));
+    const bool q = drag_edge_ >= 0 || DragsQ(bp);
+    const BandField second = q ? BandField::kZ : BandField::kY;
+    if (SlotMappingFor(bp.type, q ? Slot::kZ : Slot::kY)) {
+      if (!text.empty()) text += "  \xc2\xb7  ";
+      text += ParamText(id(second));
+    }
+    return text;
+  }
+
+  void ShowReadout(std::string text, float x, float y, bool held) {
+    readout_ = std::move(text);
+    readout_x_ = x;
+    readout_y_ = y;
+    readout_held_ = held;
+    readout_until_ =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(1200);
+    SetDirty(false);
+  }
+
+  void DrawReadout(iplug::igraphics::IGraphics& g) const {
+    namespace ig = iplug::igraphics;
+    if (readout_.empty()) return;
+    const ig::IText text = theme::Text(theme::kSmall, theme::kText);
+    ig::IRECT bounds;
+    g.MeasureText(text, readout_.c_str(), bounds);
+    const float w = bounds.W() + 12.f, h = 18.f;
+    // Above and right of the pointer, kept inside the graph.
+    float l = std::clamp(readout_x_ + 12.f, mRECT.L + 2.f, mRECT.R - w - 2.f);
+    float t = readout_y_ - h - 12.f;
+    if (t < mRECT.T + 2.f) t = readout_y_ + 16.f;
+    const ig::IRECT r(l, t, l + w, t + h);
+    g.FillRoundRect(theme::kBackground.WithOpacity(0.9f), r, 3.f);
+    g.DrawRoundRect(theme::kBorder, r, 3.f);
+    g.DrawText(theme::Text(theme::kSmall, theme::kText, ig::EAlign::Center),
+               readout_.c_str(), r);
   }
 
   // Dyn assignment `dyn` (0 = A, 1 = B) of the dragged band.
@@ -871,6 +1049,17 @@ class EqGraph final : public iplug::igraphics::IControl {
   double drag_range_ = 0.0;    // Its physical value.
   double drag_fixed_hz_ = 0.0;
   float drag_x_ = 0.f, drag_y_ = 0.f;
+  // A group parameter Option-dragged from a Dyn handle (Threshold or Rise):
+  // its ID, unsnapped plain value and weight in T_eff.
+  int drag_group_id_ = -1;
+  double drag_group_plain_ = 0.0, drag_group_weight_ = 1.0;
+  // The value readout beside the pointer: while dragging, for a moment after
+  // a scroll, and a hint while hovering a Dyn handle.
+  std::string readout_;
+  float readout_x_ = 0.f, readout_y_ = 0.f;
+  std::chrono::steady_clock::time_point readout_until_{};
+  bool readout_held_ = false;  // Until the drag or hover ends.
+  bool hint_shown_ = false;    // The readout is a Dyn handle's hint.
 };
 
 }  // namespace eeq

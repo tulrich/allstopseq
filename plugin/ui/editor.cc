@@ -188,13 +188,11 @@ void Editor::BuildStrip() {
     c.target_menu->SetTooltip(
         "What the group moves: Gain (dB), Freq (octaves), Morph (Vowel "
         "morph; width for Band Shelf and Tilt) or Shape (a Vocoder's shape, "
-        "from a Spectrum group, or a Match band's amount; Range is the "
-        "Amount, negative inverts).");
+        "from a Spectrum group, or a Match band's amount; negative "
+        "inverts). Gain follows the group's Ratio up to MAX; the others move "
+        "by their AMOUNT across the group's Span.");
     c.range_dial = AddBandField(
         a ? BandField::kDynRange : BandField::kDynBRange, "RANGE", 0.f, kDial);
-    c.range_dial->SetTooltip(
-        "How far the target moves at full dynamics (D = 100%). Also: "
-        "Option-drag (Dyn A) or Command-drag (Dyn B) a node in the graph.");
     c.range_field = AddBandField(
         a ? BandField::kDynRange : BandField::kDynBRange, "", 0.f, kField);
     if (a) {
@@ -500,12 +498,12 @@ void Editor::Connect(int slot) {
 
 void Editor::LayoutCards(const ParamValues& v, bool force) {
   const int band = std::max(0, model_.SelectedBand());
-  std::array<bool, 2> used{}, gain{}, shape{};
+  std::array<bool, 2> used{}, gain{}, max_label{};
   for (int slot = 0; slot < 2; ++slot) {
     const bool a = slot == 0;
     const auto target = static_cast<DynTarget>(Int(v[BandParamId(
         band, a ? BandField::kDynTarget : BandField::kDynBTarget)]));
-    shape[slot] = target == DynTarget::kShape;
+    max_label[slot] = target == DynTarget::kGain;  // MAX, else AMOUNT.
     used[slot] =
         v[BandParamId(band, a ? BandField::kDynOn : BandField::kDynBOn)] >= 0.5;
     gain[slot] = used[slot] && target == DynTarget::kGain;
@@ -517,7 +515,7 @@ void Editor::LayoutCards(const ParamValues& v, bool force) {
   std::array<int, 2> state{};
   for (int slot = 0; slot < 2; ++slot) {
     state[slot] = used[slot] | (compact << 1) | (show << 2) |
-                  ((makeup_slot == slot) << 3) | (shape[slot] << 4);
+                  ((makeup_slot == slot) << 3) | (max_label[slot] << 4);
   }
   if (!force && state == card_state_) return;
   card_state_ = state;
@@ -532,9 +530,22 @@ void Editor::LayoutCards(const ParamValues& v, bool force) {
     const Rect& r = layout_.strip.cards[slot];
     const bool u = show && used[slot];
     const bool has_makeup = u && makeup_slot == slot;
-    // A Shape's range is its Amount.
-    const char* range_label = shape[slot] ? "AMOUNT" : "RANGE";
+    // A Gain target's range is the most the group's ratio may change it;
+    // the other targets move by their range across the group's Span.
+    const bool max = max_label[slot];
+    const char* range_label = max ? "MAX" : "AMOUNT";
     c.range_dial->SetLabel(range_label);
+    for (ParamField* f : {c.range_dial, c.range_field}) {
+      f->SetTooltip(
+          max ? "Max: the most this band's gain changes (dB; negative cuts, "
+                "positive boosts). Below it the change follows the group's "
+                "Ratio, like a compressor's or gate's Range. The card shows "
+                "the change now. Also: drag the A/B handle in the graph."
+              : "Amount: how far the target moves once the level is the "
+                "group's Span past its threshold (octaves for Freq, morph "
+                "steps for Morph, % for Shape). Also: drag the A/B handle in "
+                "the graph.");
+    }
     Place(c.panel, show, ToIRECT(r));
     const Rect in = {r.l + 7.f, r.t + 7.f, r.r - 7.f, r.b - 7.f};
     Place(c.disconnect, u,
@@ -821,13 +832,20 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
   std::string now_a, now_b;
   // A Match band's Shape is its amount.
   const bool match = type == BandType::kMatch;
+  // A Gain target at its Max is limited by the Max rather than the ratio.
+  auto at_max = [](DynTarget t, float control) {
+    return t == DynTarget::kGain && std::abs(control) >= 0.999f ? " (max)"
+                                                                 : "";
+  };
   if (range != 0.0 && (target != DynTarget::kShape || match)) {
     now_a =
-        FormatSlotValue(range_mapping, live.control[0] * range * scale(target));
+        FormatSlotValue(range_mapping, live.control[0] * range * scale(target)) +
+        at_max(target, live.control[0]);
   }
   if (range_b != 0.0 && (target_b != DynTarget::kShape || match)) {
     now_b = FormatSlotValue(range_b_mapping,
-                            live.control[1] * range_b * scale(target_b));
+                            live.control[1] * range_b * scale(target_b)) +
+            at_max(target_b, live.control[1]);
   }
   std::string now;
   if (!now_a.empty() || !now_b.empty()) {

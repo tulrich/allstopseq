@@ -524,7 +524,7 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
         std::snprintf(buf, sizeof(buf), "%.2f", value);
       } else {
         std::snprintf(buf, sizeof(buf), "%.*f %s",
-                      s.unit == "dB" ? LevelDecimals(value) : 1, value,
+                      s.unit == "dB" ? kLevelDecimals : 1, value,
                       s.unit.c_str());
       }
       return buf;

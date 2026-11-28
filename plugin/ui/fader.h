@@ -26,7 +26,7 @@ class Fader final : public iplug::igraphics::IControl {
     const ig::IRECT readout = ReadoutRect();
     g.FillRoundRect(ig::IColor(255, 30, 30, 34), readout, 2.f);
     char buf[16];
-    std::snprintf(buf, sizeof(buf), "%+.*f", LevelDecimals(p->Value()),
+    std::snprintf(buf, sizeof(buf), "%+.*f", kLevelDecimals,
                   p->Value());
     g.DrawText(theme::Text(theme::kSmall, theme::kText, ig::EAlign::Center),
                buf, readout);

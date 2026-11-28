@@ -172,7 +172,7 @@ class DetectorScope final : public iplug::igraphics::IControl {
     char buf[64];
     if (level) {
       std::snprintf(buf, sizeof(buf), "%s %.*f dB",
-                    s.alpha >= 0.5 ? "Rise" : "Thresh", LevelDecimals(s.teff),
+                    s.alpha >= 0.5 ? "Rise" : "Thresh", kLevelDecimals,
                     s.teff);
       g.DrawText(theme::Text(theme::kValue, theme::kAccent, ig::EAlign::Far),
                  buf, ig::IRECT(trig.R - 110, ty - 15, trig.R - 3, ty - 1));
