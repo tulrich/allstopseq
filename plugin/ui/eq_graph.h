@@ -211,7 +211,8 @@ class EqGraph final : public iplug::igraphics::IControl {
     }
     drag_dyn_ = HitDynHandle(x, y);
     if (drag_dyn_ >= 0 && mod.A && HandleGroup(drag_dyn_) >= 0) {
-      // Option on a Dyn handle: the group's Threshold (Rise at Alpha >= 0.5).
+      // Option on a Dyn handle: the group's Threshold (Rise at Alpha >= 0.5)
+      // up and down, and its Attack sideways.
       const int group = HandleGroup(drag_dyn_);
       drag_dyn_ = -1;
       const ParamValues v = model_.Values();
@@ -220,8 +221,11 @@ class EqGraph final : public iplug::igraphics::IControl {
           group, alpha >= 0.5 ? GroupField::kRise : GroupField::kThreshold);
       drag_group_weight_ = alpha >= 0.5 ? alpha : 1.0 - alpha;
       drag_group_plain_ = v[drag_group_id_];
+      drag_attack_id_ = GroupParamId(group, GroupField::kAttack);
+      drag_attack_plain_ = v[drag_attack_id_];
       model_.BeginEdit(drag_group_id_);
-      ShowReadout(GroupParamText(drag_group_id_), x, y, true);
+      model_.BeginEdit(drag_attack_id_);
+      ShowReadout(GroupDragText(), x, y, true);
       return;
     }
     drag_band_ = drag_dyn_ >= 0 ? model_.SelectedBand() : HitNode(x, y);
@@ -261,7 +265,13 @@ class EqGraph final : public iplug::igraphics::IControl {
                                   std::max(drag_group_weight_, 0.05),
           spec.min, spec.max);
       SetPlain(drag_group_id_, drag_group_plain_);
-      ShowReadout(GroupParamText(drag_group_id_), x, y, true);
+      // Right lengthens Attack: double per 80 px.
+      const ParamSpec& attack = ParamTable()[drag_attack_id_];
+      drag_attack_plain_ =
+          std::clamp(drag_attack_plain_ * std::exp2(dx * gear / 80.0),
+                     attack.min, attack.max);
+      SetPlain(drag_attack_id_, drag_attack_plain_);
+      ShowReadout(GroupDragText(), x, y, true);
       return;
     }
     if (drag_band_ < 0) return;
@@ -285,6 +295,7 @@ class EqGraph final : public iplug::igraphics::IControl {
     readout_until_ = std::chrono::steady_clock::now();
     if (drag_group_id_ >= 0) {
       model_.EndEdit(drag_group_id_);
+      model_.EndEdit(drag_attack_id_);
       drag_group_id_ = -1;
       SetDirty(false);
       return;
@@ -307,7 +318,7 @@ class EqGraph final : public iplug::igraphics::IControl {
       ShowReadout(std::string(dyn == 0 ? "A" : "B") + ": drag " +
                       (gain ? "Max" : "Amount") + " \xc2\xb7 scroll " +
                       (gain ? "Ratio" : "Span") +
-                      " \xc2\xb7 Option-drag Threshold \xc2\xb7 "
+                      " \xc2\xb7 Option-drag Threshold/Attack \xc2\xb7 "
                       "Option-scroll Knee",
                   x, y, true);
       hint_shown_ = true;
@@ -360,6 +371,10 @@ class EqGraph final : public iplug::igraphics::IControl {
     }
     int band = HitNode(x, y);
     if (band < 0) band = model_.SelectedBand();
+    if (band >= 0 && DynBModifier(mod)) {
+      ScrollDynRange(band, x, y, mod, d);
+      return;
+    }
     if (band < 0 || !SlotMappingFor(params_.bands[band].type, Slot::kZ)) {
       return;
     }
@@ -417,6 +432,35 @@ class EqGraph final : public iplug::igraphics::IControl {
   // "G1 Ratio 4.0:1".
   std::string GroupParamText(int id) const {
     return ParamTable()[id].name + " " + ParamText(id);
+  }
+  // "G1 Threshold -20.00 dB · Attack 5.0 ms".
+  std::string GroupDragText() const {
+    return GroupParamText(drag_group_id_) + "  \xc2\xb7  Attack " +
+           ParamText(drag_attack_id_);
+  }
+  // Command-scroll on a node: its Dyn A Max (Amount), 1 dB per notch for a
+  // Gain target or 1/50 of the full range otherwise; Shift a quarter of it.
+  // An assignment that's off turns on once it's moved.
+  void ScrollDynRange(int band, float x, float y,
+                      const iplug::igraphics::IMouseMod& mod, float d) {
+    const DynTarget target = params_.bands[band].dyn_target;
+    const SlotMapping m = DynRangeMapping(target);
+    const int id = DynRangeId(band, 0), on_id = DynOnId(band, 0);
+    const bool off = values_[on_id] < 0.5;
+    const double v = off ? 0.0 : SlotToPhysical(m, values_[id]);
+    const double step =
+        (target == DynTarget::kGain ? 1.0 : (m.max - m.min) / 50.0) *
+        (mod.S ? 0.25 : 1.0);
+    const double next = std::clamp(v + d * step, m.min, m.max);
+    if (off && next == 0.0) return;
+    model_.SelectBand(band);
+    if (off) model_.SetValueGesture(on_id, 1.0);
+    model_.SetValueGesture(id, SlotFromPhysical(m, next));
+    Refresh();
+    ShowReadout(std::string("A ") +
+                    (target == DynTarget::kGain ? "Max " : "Amount ") +
+                    ParamText(id),
+                x, y, false);
   }
   // What the current band drag edits.
   std::string DragText() const {
@@ -1049,10 +1093,14 @@ class EqGraph final : public iplug::igraphics::IControl {
   double drag_range_ = 0.0;    // Its physical value.
   double drag_fixed_hz_ = 0.0;
   float drag_x_ = 0.f, drag_y_ = 0.f;
-  // A group parameter Option-dragged from a Dyn handle (Threshold or Rise):
+  // A group parameter Option-dragged up and down from a Dyn handle
+  // (Threshold or Rise):
   // its ID, unsnapped plain value and weight in T_eff.
   int drag_group_id_ = -1;
   double drag_group_plain_ = 0.0, drag_group_weight_ = 1.0;
+  // And its Attack, dragged sideways at the same time.
+  int drag_attack_id_ = -1;
+  double drag_attack_plain_ = 0.0;
   // The value readout beside the pointer: while dragging, for a moment after
   // a scroll, and a hint while hovering a Dyn handle.
   std::string readout_;
