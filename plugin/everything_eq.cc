@@ -8,6 +8,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <string>
+
+#if defined(OS_MAC)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 #include "IPlugPaths.h"
 #include "IPlug_include_in_plug_src.h"
@@ -32,6 +37,34 @@ std::filesystem::path UserPresetDir() {
 }
 
 }  // namespace
+
+bool EverythingEq::LogicFamilyHost() const {
+#if defined(AU_API)
+  return GetHost() == iplug::kHostLogic || GetHost() == iplug::kHostGarageBand;
+#elif defined(AUv3_API) && defined(OS_MAC)
+  // An AUv3 host can't be asked its name.  Logic, GarageBand and MainStage
+  // run AUv3 in the extension's own process (other Mac DAWs load the AUv2),
+  // so that counts as theirs; a host that loads it in-process is the main
+  // bundle.
+  static const bool logic = [] {
+    CFBundleRef bundle = CFBundleGetMainBundle();
+    CFStringRef id = bundle ? CFBundleGetIdentifier(bundle) : nullptr;
+    char text[256] = "";
+    if (!id || !CFStringGetCString(id, text, sizeof(text),
+                                   kCFStringEncodingUTF8)) {
+      return true;
+    }
+    const std::string s(text);
+    return s.find("EverythingEQ") != std::string::npos ||
+           s.rfind("com.apple.logic", 0) == 0 ||
+           s.rfind("com.apple.garageband", 0) == 0 ||
+           s.rfind("com.apple.mainstage", 0) == 0;
+  }();
+  return logic;
+#else
+  return false;
+#endif
+}
 
 EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
     : iplug::Plugin(
@@ -625,7 +658,8 @@ void EverythingEq::OnReset() {
   const int max_block = std::max(GetBlockSize(), 1);
   diag_->Event("reset: " + std::to_string(GetSampleRate()) + " Hz, block " +
                std::to_string(GetBlockSize()) + ", host " +
-               std::to_string(static_cast<int>(GetHost())) + ", api " +
+               std::to_string(static_cast<int>(GetHost())) +
+               (LogicFamilyHost() ? " (Logic family)" : "") + ", api " +
                std::to_string(static_cast<int>(GetAPI())));
   for (auto& buffer : scratch_) buffer.assign(max_block, 0.f);
   engine_.Prepare(GetSampleRate());
@@ -634,10 +668,7 @@ void EverythingEq::OnReset() {
   params_dirty_ = true;
   UpdateLatency();
   // Logic and GarageBand only re-read AU latency when the transport starts.
-#if defined AU_API
-  lookahead_gate_.set_host_defers_latency(GetHost() == iplug::kHostLogic ||
-                                          GetHost() == iplug::kHostGarageBand);
-#endif
+  lookahead_gate_.set_host_defers_latency(LogicFamilyHost());
   lookahead_gate_.Reset(
       GetParam(GlobalParamId(GlobalField::kLookahead))->Value());
   layout_changed_ = true;
@@ -700,8 +731,8 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
   // Logic and GarageBand pass the main input on the sidechain bus when no
   // sidechain is selected; treat an identical sidechain as silence.
   bool sc_same_as_main[2] = {false, false};
-#if defined OS_MAC && defined AU_API
-  if (GetHost() == iplug::kHostLogic || GetHost() == iplug::kHostGarageBand) {
+#if defined OS_MAC
+  if (LogicFamilyHost()) {
     for (int c = 0; c < 2; ++c) {
       sc_same_as_main[c] = in_connected_[c] && in_connected_[2 + c] &&
                            !std::memcmp(inputs[c], inputs[2 + c],

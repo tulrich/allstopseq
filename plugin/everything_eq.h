@@ -113,6 +113,9 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
   // the preset snapshot.
   void SyncUiState();
   void UpdateLatency();
+  // Logic, GarageBand or MainStage: they pass the main input on an unused
+  // sidechain and only re-read latency when the transport starts.
+  bool LogicFamilyHost() const;
   // UI thread: moves Output Gain by a completed Gain Match.
   void ApplyGainMatch();
   void UpdateConnections();
