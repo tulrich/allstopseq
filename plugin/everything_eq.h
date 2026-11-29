@@ -15,6 +15,7 @@
 #include "dsp/common/spsc_ring.h"
 #include "dsp/engine/engine.h"
 #include "dsp/engine/gain_match.h"
+#include "plugin/audio_diagnostics.h"
 #include "model/lookahead_gate.h"
 #include "model/param_table.h"
 #include "model/preset_library.h"
@@ -119,6 +120,8 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
                       int num_frames);
 
   Engine engine_;
+  // Logs block timing and glitches to Logs/audio.log beside the presets.
+  std::unique_ptr<AudioDiagnostics> diag_;
   // In L/R, SC L/R, out L/R, mono analyzer buffer.
   std::array<std::vector<float>, 7> scratch_;
   std::atomic<bool> params_dirty_{true};

@@ -16,6 +16,8 @@ add_executable(eeq_tests
   editor_layout_test.cc
   band_clipboard_test.cc
   gain_match_test.cc
+  audio_diagnostics_test.cc
+  ${PROJECT_SOURCE_DIR}/plugin/audio_diagnostics.cc
 )
 target_link_libraries(eeq_tests PRIVATE eeq_model Catch2::Catch2WithMain)
 target_compile_definitions(eeq_tests PRIVATE EEQ_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

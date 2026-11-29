@@ -39,6 +39,8 @@ endif()
 
 iplug_add_plugin(${PROJECT_NAME}
   SOURCES
+    audio_diagnostics.cc
+    audio_diagnostics.h
     everything_eq.cc
     everything_eq.h
     ui/band_ribbon.h

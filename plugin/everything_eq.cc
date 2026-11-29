@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -40,6 +41,8 @@ EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
   for (auto& levels : group_spectra_) {
     for (std::atomic<float>& l : levels) l = SpectralEnvelope::kFloorDb;
   }
+  diag_ = std::make_unique<AudioDiagnostics>(UserPresetDir().parent_path() /
+                                             "Logs" / "audio.log");
   InitParams();
   MakeFactoryPresets();
   // Host bypass (AU, VST3) crossfades in the engine instead of switching
@@ -115,6 +118,7 @@ EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
         });
     editor_ = std::make_unique<Editor>(*graphics, *this);
     editor_open_ = true;
+    diag_->Event("editor opened");
     layout_changed_ = true;
   };
 #endif
@@ -523,6 +527,7 @@ void EverythingEq::UpdateLatency() {
   const int samples = static_cast<int>(std::lround(
       std::clamp(ms, 0.0, kMaxLookaheadMs) * GetSampleRate() / 1000.0));
   if (samples != GetLatency()) SetLatency(samples);
+  diag_->NoteLatency(samples);
 }
 
 bool EverythingEq::SerializeState(iplug::IByteChunk& chunk) const {
@@ -538,6 +543,8 @@ int EverythingEq::UnserializeState(const iplug::IByteChunk& chunk,
   WDL_String text;
   const int end_pos = chunk.GetStr(text, start_pos);
   if (end_pos < 0) return -1;
+  diag_->Event("state restored (" + std::to_string(text.GetLength()) +
+               " bytes)");
   PresetRef preset;
   std::optional<AbState> compare;
   MatchCurves match{};
@@ -607,6 +614,7 @@ void EverythingEq::OnIdle() {
 void EverythingEq::OnUIClose() {
 #if IPLUG_EDITOR
   editor_open_ = false;
+  diag_->Event("editor closed");
   undo_.EndAllGestures();
   editor_.reset();  // Its controls are owned and deleted by IGraphics.
 #endif
@@ -615,6 +623,10 @@ void EverythingEq::OnUIClose() {
 #if IPLUG_DSP
 void EverythingEq::OnReset() {
   const int max_block = std::max(GetBlockSize(), 1);
+  diag_->Event("reset: " + std::to_string(GetSampleRate()) + " Hz, block " +
+               std::to_string(GetBlockSize()) + ", host " +
+               std::to_string(static_cast<int>(GetHost())) + ", api " +
+               std::to_string(static_cast<int>(GetAPI())));
   for (auto& buffer : scratch_) buffer.assign(max_block, 0.f);
   engine_.Prepare(GetSampleRate());
   gain_match_.Prepare(GetSampleRate());
@@ -631,7 +643,10 @@ void EverythingEq::OnReset() {
   layout_changed_ = true;
 }
 
-void EverythingEq::OnActivate(bool enable) { layout_changed_ = true; }
+void EverythingEq::OnActivate(bool enable) {
+  diag_->Event(enable ? "activated" : "deactivated");
+  layout_changed_ = true;
+}
 
 void EverythingEq::GetBusName(iplug::ERoute direction, int bus_index,
                               int num_buses, WDL_String& name) const {
@@ -702,6 +717,7 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     std::array<iplug::sample*, 8> in_ptrs{}, out_ptrs{};
     const int n_in = std::min<int>(MaxNChannels(iplug::ERoute::kInput), 8);
     const int n_out = std::min<int>(MaxNChannels(iplug::ERoute::kOutput), 8);
+    diag_->CountOversizedBlock();
     for (int offset = 0; offset < num_frames; offset += max_block) {
       for (int c = 0; c < n_in; ++c) in_ptrs[c] = inputs[c] + offset;
       for (int c = 0; c < n_out; ++c) out_ptrs[c] = outputs[c] + offset;
@@ -711,10 +727,19 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     return;
   }
   if (num_frames > max_block) {  // Not prepared yet.
+    diag_->CountUnpreparedBlock();
     for (int c = 0; c < NOutChansConnected(); ++c) {
       std::fill(outputs[c], outputs[c] + num_frames, 0.);
     }
     return;
+  }
+
+  diag_->BeginBlock(num_frames, GetSampleRate());
+  {
+    int bits = 0;
+    for (int i = 0; i < kMaxIn; ++i) bits |= in_connected_[i] ? 1 << i : 0;
+    for (int i = 0; i < kMaxOut; ++i) bits |= out_connected_[i] ? 16 << i : 0;
+    diag_->SetLayout(bits);
   }
 
   // Map the host layout onto the engine's stereo main + stereo sidechain.
@@ -760,7 +785,9 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     preset_mutex_.unlock();
     params_dirty_ = true;
   }
-  if (params_dirty_.exchange(false)) {
+  const bool rebuild = params_dirty_.exchange(false);
+  const auto rebuild_start = std::chrono::steady_clock::now();
+  if (rebuild) {
     EngineParams params = BuildEngineParams(CurrentValues(), mono_output_);
     params.match = audio_match_;
     params.global.lookahead_ms = lookahead;
@@ -771,6 +798,11 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     for (const GroupParams& g : params.groups) listening_ |= g.sc_listen;
   }
 
+  const int64_t rebuild_ns =
+      rebuild ? std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - rebuild_start)
+                    .count()
+              : 0;
   engine_.set_run_idle_groups(editor_open_.load(std::memory_order_relaxed));
   engine_.Process(in, (sc_l || sc_r) ? sc : nullptr, out, num_frames);
   switch (match_command_.exchange(0, std::memory_order_relaxed)) {
@@ -851,6 +883,7 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     for (int i = 0; i < num_frames; ++i) outputs[c][i] = out[c][i];
     AccumulatePeak(4 + c, outputs[c], num_frames);
   }
+  diag_->EndBlock(in, out, num_frames, rebuild, rebuild_ns);
 }
 #endif  // IPLUG_DSP
 
