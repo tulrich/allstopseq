@@ -5,6 +5,8 @@
 #include <cmath>
 #include <complex>
 
+#include "dsp/common/simd.h"
+
 namespace eeq {
 
 // Coefficients of one linear trapezoidal (TPT/ZDF) state variable filter
@@ -160,6 +162,94 @@ class SvfCell {
   double a1_ = 1.0, a2_ = 0.0, a3_ = 0.0;
   double d_ = 1.0;  // Direct feedthrough: m0 + m1 a2 + m2 a3.
   double ic1eq_ = 0.0, ic2eq_ = 0.0;
+};
+
+// SvfCell for both channels at once (two SIMD lanes), each with its own
+// coefficients.  A ramp set on either lane restarts both lanes' ramps over
+// the new length (a lane already at its target stays there).
+class StereoSvfCell {
+ public:
+  struct Outputs {
+    F64x2 low;
+    F64x2 band;
+    F64x2 high;
+  };
+
+  void Reset() { ic1eq_ = ic2eq_ = F64x2(0.0); }
+  void ResetLane(int lane) {
+    ic1eq_.set(lane, 0.0);
+    ic2eq_.set(lane, 0.0);
+  }
+  void Snap(int lane, const SvfCoeffs& c);
+  void SetTarget(int lane, const SvfCoeffs& c, int ramp_samples);
+  const SvfCoeffs& target(int lane) const { return target_[lane]; }
+
+  // As SvfCell::Process.
+  F64x2 Process(F64x2 v0) {
+    if (remaining_ > 0) AdvanceRamp();
+    const F64x2 s1 = a1_ * ic1eq_ - a2_ * ic2eq_;
+    const F64x2 s2 = ic2eq_ + a2_ * ic1eq_ - a3_ * ic2eq_;
+    const F64x2 out = d_ * v0 + (m1_ * s1 + m2_ * s2);
+    const F64x2 v1 = a2_ * v0 + s1;
+    const F64x2 v2 = a3_ * v0 + s2;
+    ic1eq_ = F64x2(2.0) * v1 - ic1eq_;
+    ic2eq_ = F64x2(2.0) * v2 - ic2eq_;
+    return out;
+  }
+
+  // As SvfCell::Tick.
+  Outputs Tick(F64x2 v0) {
+    if (remaining_ > 0) AdvanceRamp();
+    const F64x2 v3 = v0 - ic2eq_;
+    const F64x2 v1 = a1_ * ic1eq_ + a2_ * v3;
+    const F64x2 v2 = ic2eq_ + a2_ * ic1eq_ + a3_ * v3;
+    ic1eq_ = F64x2(2.0) * v1 - ic1eq_;
+    ic2eq_ = F64x2(2.0) * v2 - ic2eq_;
+    return {v2, v1, v0 - k_ * v1 - v2};
+  }
+
+ private:
+  void AdvanceRamp() {
+    if (--remaining_ == 0) {
+      SetCurrent(target_[0], target_[1]);
+    } else {
+      g_ += step_g_;
+      k_ += step_k_;
+      m0_ += step_m0_;
+      m1_ += step_m1_;
+      m2_ += step_m2_;
+    }
+    UpdateDerived();
+  }
+  void SetCurrent(const SvfCoeffs& l, const SvfCoeffs& r) {
+    g_ = F64x2(l.g, r.g);
+    k_ = F64x2(l.k, r.k);
+    m0_ = F64x2(l.m0, r.m0);
+    m1_ = F64x2(l.m1, r.m1);
+    m2_ = F64x2(l.m2, r.m2);
+  }
+  SvfCoeffs Current(int lane) const {
+    SvfCoeffs c;
+    c.g = g_[lane], c.k = k_[lane];
+    c.m0 = m0_[lane], c.m1 = m1_[lane], c.m2 = m2_[lane];
+    return c;
+  }
+  void UpdateDerived() {
+    a1_ = F64x2(1.0) / (F64x2(1.0) + g_ * (g_ + k_));
+    a2_ = g_ * a1_;
+    a3_ = g_ * a2_;
+    d_ = m0_ + m1_ * a2_ + m2_ * a3_;
+  }
+
+  // Current coefficients, per lane.
+  // Identity until set: SvfCoeffs{}.
+  F64x2 g_{0.0}, k_{2.0}, m0_{1.0}, m1_{0.0}, m2_{0.0};
+  F64x2 step_g_, step_k_, step_m0_, step_m1_, step_m2_;
+  SvfCoeffs target_[2];
+  int remaining_ = 0;
+  F64x2 a1_{1.0}, a2_{0.0}, a3_{0.0};
+  F64x2 d_{1.0};
+  F64x2 ic1eq_, ic2eq_;
 };
 
 }  // namespace eeq

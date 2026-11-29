@@ -24,6 +24,7 @@ void Engine::Prepare(double sample_rate) {
   for (DelayLine& d : delay_) d.Prepare(max_delay);
   for (BandSlot& s : slots_) s.Prepare(fs_);
   for (MatchDesigner& m : match_designers_) m.Prepare(fs_);
+  for (VocoderDesigner& v : vocoder_designers_) v.Prepare(fs_);
   for (DynamicsGroup& g : groups_) g.Prepare(fs_);
   PrepareVocoderTables();
   PrepareMatchTables();
@@ -77,6 +78,21 @@ void Engine::ApplyStaticDesigns(bool snap_now) {
     band_detectors_[b].Apply(d, ramp);
     solo_filters_[b].Apply(d, ramp);
   }
+  // Split L/R plays a mono signal, so per-band Chan doesn't apply.
+  const bool use_chan = params_.global.output_mode != OutputMode::kSplitLr;
+  for (int b = 0; b < kNumBands; ++b) {
+    const BandParams& bp = params_.bands[b];
+    const Chan chan = use_chan ? bp.chan : Chan::kStereo;
+    ChainBand& cb = chain_[b];
+    cb.on = EffectiveType(bp) != BandType::kOff;
+    cb.ms = chan == Chan::kMid || chan == Chan::kSide;
+    cb.both = chan == Chan::kStereo;
+    cb.first = chan == Chan::kLeft || chan == Chan::kMid;
+    cb.solo = bp.solo && bp.type != BandType::kOff;
+    cb.still = true;
+    for (int g = 0; g < kNumGroups; ++g) cb.still = cb.still && !SubscribesTo(bp, g);
+  }
+  still_updates_.fill(0);
   const SplitSide side = SplitSideOf(params_);
   split_xover_band_ = side.crossover;
   split_gain_.SetTarget(side.bands > 0 ? 1.0 : 0.0,
@@ -99,6 +115,17 @@ void Engine::ControlUpdate(bool snap_now) {
   std::array<std::array<double, kNumChannels>, kNumGroups> over;
   for (int g = 0; g < kNumGroups; ++g) over[g] = groups_[g].TakeBlockOver();
   for (int b = 0; b < kNumBands; ++b) {
+    // A still band's design can't change until its settings do.
+    constexpr int kSettledUpdates = 3;
+    if (chain_[b].still) {
+      if (!snap_now && still_updates_[b] >= kSettledUpdates &&
+          !slots_[b].IsFading()) {
+        band_controls_[b] = {0.0, 0.0};
+        continue;
+      }
+      if (snap_now) still_updates_[b] = 0;
+      if (!slots_[b].IsFading()) ++still_updates_[b];
+    }
     const BandParams& bp = params_.bands[b];
     const bool ms_chan = bp.chan == Chan::kMid || bp.chan == Chan::kSide;
     const bool mono = params_.global.output_mode == OutputMode::kSplitLr;
@@ -175,8 +202,11 @@ void Engine::ControlUpdate(bool snap_now) {
       add(bp.dyn_b_group, bp.dyn_b_target, bp.dyn_b_range);
       const auto range = static_cast<float>(std::max(r[0].z, 0.0));
       for (float& s : shape) s = std::clamp(s, -range, range);
-      slots_[b].UpdateDesign(type, DesignVocoder(r[0].x, r[0].y, shape, fs_),
-                             snap_now);
+      VocoderDesigner& designer = vocoder_designers_[b];
+      if (designer.Update(r[0].x, r[0].y, shape) ||
+          slots_[b].type() != type || snap_now) {
+        slots_[b].UpdateDesign(type, designer.design(), snap_now);
+      }
       continue;
     }
     vocoder_shapes_[b] = VocoderShape{};
@@ -201,7 +231,8 @@ void Engine::ControlUpdate(bool snap_now) {
       }
       continue;
     }
-    slots_[b].Update(type, r, snap_now);
+    // A band no group moves may idle while it's flat.
+    slots_[b].Update(type, r, snap_now, chain_[b].still);
   }
 }
 
@@ -216,11 +247,14 @@ void Engine::UpdateGroupActivity() {
     if (group_active_[g] && !active) groups_[g].Reset();
     group_active_[g] = active;
   }
+  any_group_active_ = false;
+  for (bool a : group_active_) any_group_active_ = any_group_active_ || a;
 }
 
 // Detectors read the undelayed signals.  A band feeding several band-sum
 // groups runs its detector filter once per sample.
 void Engine::ProcessDetectors(const Frame& dry, const Frame& sc) {
+  if (!any_group_active_) return;
   std::array<Frame, kNumBands> band_out;
   std::array<bool, kNumBands> filtered{};
   for (int g = 0; g < kNumGroups; ++g) {
@@ -238,8 +272,8 @@ void Engine::ProcessDetectors(const Frame& dry, const Frame& sc) {
           const BandParams& bp = params_.bands[b];
           if (!SubscribesTo(bp, g) || bp.type == BandType::kOff) continue;
           if (!filtered[b]) {
-            for (int ch = 0; ch < kNumChannels; ++ch)
-              band_out[b][ch] = band_detectors_[b].Process(ch, dry[ch]);
+            const F64x2 y = band_detectors_[b].Process(F64x2(dry[0], dry[1]));
+            band_out[b] = {y[0], y[1]};
             filtered[b] = true;
           }
           for (int ch = 0; ch < kNumChannels; ++ch) d[ch] += band_out[b][ch];
@@ -252,67 +286,53 @@ void Engine::ProcessDetectors(const Frame& dry, const Frame& sc) {
 
 void Engine::ProcessChain(const Frame& chain_in, Frame& split, Frame& rest,
                           Frame& solo, bool& any_solo) {
-  const OutputMode mode = params_.global.output_mode;
-  const bool split_mode = mode != OutputMode::kNormal;
-  // Split L/R plays a mono signal, so per-band Chan doesn't apply.
-  const bool use_chan = mode != OutputMode::kSplitLr;
+  const bool split_mode = params_.global.output_mode != OutputMode::kNormal;
   const double split_gain = split_gain_.Next();
-  Frame main = chain_in, xover_comp{0.0, 0.0};
-  split = {0.0, 0.0};
-  solo = {0.0, 0.0};
+  F64x2 main(chain_in[0], chain_in[1]), xover_comp(0.0);
+  F64x2 split_v(0.0), solo_v(0.0);
   any_solo = false;
 
   for (int b = 0; b < kNumBands; ++b) {
     if (split_mode && b == kSplitBands) {
       // Bands 1..kSplitBands have picked the split side; the rest of the
       // chain shapes what's left.
-      split = {split_gain * main[0], split_gain * main[1]};
-      if (split_xover_band_ >= 0) {
-        main = xover_comp;
-      } else {
-        main = {chain_in[0] - split[0], chain_in[1] - split[1]};
-      }
+      split_v = F64x2(split_gain) * main;
+      main = split_xover_band_ >= 0 ? xover_comp
+                                    : F64x2(chain_in[0], chain_in[1]) - split_v;
     }
-    const BandParams& bp = params_.bands[b];
+    const ChainBand& cb = chain_[b];
     BandSlot& slot = slots_[b];
-    if (bp.solo && bp.type != BandType::kOff) {
+    if (cb.solo) {
       any_solo = true;
-      for (int ch = 0; ch < kNumChannels; ++ch)
-        solo[ch] += solo_filters_[b].Process(ch, main[ch]);
+      solo_v += solo_filters_[b].Process(main);
     }
-    const BandType type = EffectiveType(bp);
-    if (type == BandType::kOff && !slot.IsFading()) continue;
+    // Off, or idle (flat: passing its input).
+    if (slot.idle() || (!cb.on && !slot.IsFading())) continue;
 
-    // Choose the domain (L/R or M/S) and which components the band touches.
-    const Chan chan = use_chan ? bp.chan : Chan::kStereo;
-    const bool ms = chan == Chan::kMid || chan == Chan::kSide;
-    Frame v = main;
-    if (ms) v = {0.5 * (main[0] + main[1]), 0.5 * (main[0] - main[1])};
-    const bool active[kNumChannels] = {
-        chan == Chan::kStereo || chan == Chan::kLeft || chan == Chan::kMid,
-        chan == Chan::kStereo || chan == Chan::kRight || chan == Chan::kSide,
-    };
-
-    // Components the band doesn't touch pass through, and have no
-    // complement.
-    Frame new_main = v, comp{0.0, 0.0};
-    for (int ch = 0; ch < kNumChannels; ++ch) {
-      if (!active[ch]) continue;
-      const BandOutput o = slot.Process(ch, v[ch]);
-      new_main[ch] = o.y;
-      comp[ch] = o.comp;
-    }
+    // In the band's domain (L/R or M/S); components it doesn't touch pass
+    // through, and have no complement.  Both run together (SIMD).
+    const F64x2 v = cb.ms ? F64x2(0.5 * (main[0] + main[1]),
+                                  0.5 * (main[0] - main[1]))
+                          : main;
+    const StereoBandOutput o = slot.Process(v);
     slot.Advance();
-
-    if (ms) {
-      main = {new_main[0] + new_main[1], new_main[0] - new_main[1]};
-      comp = {comp[0] + comp[1], comp[0] - comp[1]};
+    F64x2 y = o.y, comp = o.comp;
+    if (!cb.both) {
+      const int keep = cb.first ? 1 : 0;  // The untouched component.
+      y.set(keep, v[keep]);
+      comp.set(keep, 0.0);
+    }
+    if (cb.ms) {
+      main = F64x2(y[0] + y[1], y[0] - y[1]);
+      comp = F64x2(comp[0] + comp[1], comp[0] - comp[1]);
     } else {
-      main = new_main;
+      main = y;
     }
     if (b == split_xover_band_) xover_comp = comp;
   }
-  rest = main;
+  split = {split_v[0], split_v[1]};
+  rest = {main[0], main[1]};
+  solo = {solo_v[0], solo_v[1]};
 }
 
 Engine::Frame Engine::Encode(const Frame& split, const Frame& rest) const {

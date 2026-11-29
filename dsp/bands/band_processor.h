@@ -6,6 +6,7 @@
 
 #include "dsp/bands/band_design.h"
 #include "dsp/common/math.h"
+#include "dsp/common/simd.h"
 #include "dsp/engine/params.h"
 #include "dsp/svf/svf.h"
 
@@ -72,6 +73,48 @@ class BandProcessor {
   LinearRamp comb_g_, comb_dry_, comb_wet_;
 };
 
+struct StereoBandOutput {
+  F64x2 y;     // main band output, per channel
+  F64x2 comp;  // complementary crossover output (Crossover topology only)
+};
+
+// Both channels of a band as BandProcessor's, in two SIMD lanes with their
+// own designs (they share the topology, which follows the band type).
+class StereoBandProcessor {
+ public:
+  void SetCombBuffers(double* left, double* right, int size) {
+    comb_buf_ = {left, right};
+    comb_mask_ = size - 1;
+  }
+  void Reset();
+  // Applies channel `lane`'s design.  A change of topology resets both
+  // lanes, and a change of the lane's cell count snaps that lane (the
+  // caller crossfades).
+  void Apply(int lane, const BandDesign& d, int ramp_samples);
+  StereoBandOutput Process(F64x2 x);
+  BandTopology topology() const { return topology_; }
+
+ private:
+  void ResetLane(int lane);
+  double ReadComb(int lane, double delay) const;
+
+  BandTopology topology_ = BandTopology::kPassthrough;
+  bool crossover_high_ = false;
+  std::array<int, kNumChannels> lane_cells_{};
+  std::array<bool, kNumChannels> lane_ready_{};  // Has had a design.
+  int num_cells_ = 0;  // The larger; the other lane's extra cells pass.
+  std::array<StereoSvfCell, kMaxBandCells> cells_{};
+  std::array<LinearRamp, kNumChannels> post_;
+  // Comb.
+  std::array<double*, kNumChannels> comb_buf_{};
+  int comb_mask_ = 0;
+  int comb_w_ = 0;
+  std::array<double, kNumChannels> comb_d_{2.0, 2.0}, comb_d_target_{2.0, 2.0};
+  std::array<double, kNumChannels> comb_slew_{1.0, 1.0};
+  double comb_sign_ = 1.0;
+  std::array<LinearRamp, kNumChannels> comb_g_, comb_dry_, comb_wet_;
+};
+
 // Static band parameters resolved for one channel after dynamics.
 struct ResolvedBand {
   double x = 1000.0, y = 0.0, z = kButterworthQ;
@@ -123,13 +166,20 @@ class BandSlot {
   void Prepare(double sample_rate);
   void Reset();
   // Called once per control sub-block.  `snap_now` jumps without ramping.
+  // With `may_idle` (a band no dynamics move), a band that stays exactly
+  // flat stops running its filters and passes the input; when it moves off
+  // flat it restarts as a type change does, crossfading from the input.
   void Update(BandType type, const std::array<ResolvedBand, kNumChannels>& p,
-              bool snap_now);
+              bool snap_now, bool may_idle = false);
   // As Update, with a design computed elsewhere (a Vocoder's), applied to
   // both channels every call.
   void UpdateDesign(BandType type, const BandDesign& d, bool snap_now);
-  // Process one channel sample.  Call Advance() once per frame afterwards.
-  BandOutput Process(int ch, double x);
+  // Processes one frame (both channels).  Call Advance() afterwards.
+  StereoBandOutput Process(F64x2 x) {
+    if (idle_) return {x, F64x2(0.0)};
+    return ProcessActive(x);
+  }
+  bool idle() const { return idle_; }
   void Advance() {
     if (fade_ > 0) --fade_;
   }
@@ -139,32 +189,46 @@ class BandSlot {
 
  private:
   static bool Changed(const ResolvedBand& a, const ResolvedBand& b);
-  // A fresh processor for channel ch (after a type change).
-  BandProcessor FreshProcessor(int ch);
+  // A fresh processor (after a type change).
+  StereoBandProcessor FreshProcessor();
+  // design_[ch] = d, copying only the cells in use.
+  void KeepDesign(int ch, const BandDesign& d);
+  StereoBandOutput ProcessActive(F64x2 x);
+  // Leaves idle: the filters restart from silence on design_, crossfading
+  // from the input (or snapping).
+  void Wake(bool snap_now);
 
   double fs_ = 48000.0;
   BandType type_ = BandType::kOff;
   bool initialized_ = false;
   std::array<ResolvedBand, kNumChannels> last_{};
   std::array<BandDesign, kNumChannels> design_{};
-  std::array<BandProcessor, kNumChannels> cur_{};
-  std::array<BandProcessor, kNumChannels> prev_{};
+  StereoBandProcessor cur_;
+  StereoBandProcessor prev_;
   // One delay line per channel: at most one of cur_ and prev_ is a Comb
   // (a crossfade only runs between different types).
   std::array<std::vector<double>, kNumChannels> comb_buf_;
   int fade_ = 0;
+  bool idle_ = false;
+  int flat_updates_ = 0;  // Consecutive Updates with flat designs.
 };
 
-// Stereo detector / solo filter (parallel sum of up to 3 cells).
+// Stereo detector / solo filter (parallel sum of up to 3 cells), both
+// channels at once.
 class DetectorFilter {
  public:
   void Reset();
   void Apply(const DetectorDesign& d, int ramp_samples);
-  double Process(int ch, double x);
+  F64x2 Process(F64x2 x) {
+    if (num_cells_ == 0) return x;
+    F64x2 sum(0.0);
+    for (int i = 0; i < num_cells_; ++i) sum += cells_[i].Process(x);
+    return sum;
+  }
 
  private:
   int num_cells_ = 0;
-  std::array<std::array<SvfCell, 3>, kNumChannels> cells_{};
+  std::array<StereoSvfCell, 3> cells_{};
 };
 
 }  // namespace eeq

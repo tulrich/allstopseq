@@ -344,7 +344,7 @@ TEST_CASE("Changing band type crossfades without a jump", "[bands]") {
       p[0] = p[1] = ResolvedBand{200.0, 12.0, 0.7071, 0};
       slot.Update(BandType::kLowShelf, p, false);
     }
-    y.push_back(slot.Process(0, x.l[i]).y);
+    y.push_back(slot.Process(F64x2(x.l[i], x.l[i])).y[0]);
     slot.Advance();
   }
   // Largest sample-to-sample step around the switch vs. the steady state.

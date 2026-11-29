@@ -39,14 +39,14 @@ void SpectralEnvelope::Prepare(double sample_rate) {
     const SvfCoeffs c =
         DesignSvf(SvfShape::kBandPass, std::min(SpectralBandHz(i), 0.45 * fs_),
                   q, 0.0, fs_);
-    for (SvfCell& cell : cells_[i]) cell.Snap(c);
+    for (StereoSvfCell& cell : cells_[i / 2]) cell.Snap(i % 2, c);
   }
   Reset();
 }
 
 void SpectralEnvelope::Reset() {
-  for (auto& band : cells_) {
-    for (SvfCell& c : band) c.Reset();
+  for (auto& pair : cells_) {
+    for (StereoSvfCell& c : pair) c.Reset();
   }
   env_.fill(0.0);
 }
@@ -59,10 +59,14 @@ void SpectralEnvelope::SetBallistics(double attack_ms, double release_ms) {
 }
 
 void SpectralEnvelope::Process(double x) {
-  for (int i = 0; i < kSpectralBands; ++i) {
-    const double y = cells_[i][1].Process(cells_[i][0].Process(x));
-    const double p = y * y;
-    env_[i] += (p > env_[i] ? attack_ : release_) * (p - env_[i]);
+  const F64x2 in(x);
+  for (int j = 0; j < kSpectralBands / 2; ++j) {
+    const F64x2 y = cells_[j][1].Process(cells_[j][0].Process(in));
+    const F64x2 p = y * y;
+    for (int lane = 0; lane < 2; ++lane) {
+      double& e = env_[2 * j + lane];
+      e += (p[lane] > e ? attack_ : release_) * (p[lane] - e);
+    }
   }
 }
 

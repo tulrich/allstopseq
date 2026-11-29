@@ -3,9 +3,11 @@
 // one core in real time (Phase 8 budget: 2% of an Apple M1 core).
 //
 //   bench [--block N] [--rate HZ] [--seconds S] [--filter SUBSTRING]
+//         [--runs R]
 //
-// Each case renders `seconds` of audio in blocks of N samples, three times;
-// the fastest run counts.
+// Each case renders `seconds` of audio in blocks of N samples, R times
+// (default 3); the fastest run counts.  Many runs make a case long enough to
+// profile.
 
 #include <algorithm>
 #include <chrono>
@@ -75,12 +77,12 @@ EngineParams WorstCase() {
   return p;
 }
 
-// Seconds to render `seconds` of audio, fastest of three runs.
+// Seconds to render `seconds` of audio, fastest of `runs`.
 double Time(const EngineParams& params, const wav::Audio& in,
-            const wav::Audio& sc, double fs, int block) {
+            const wav::Audio& sc, double fs, int block, int runs) {
   double best = 1e30;
   std::vector<float> out_l(in.l.size()), out_r(in.l.size());
-  for (int run = 0; run < 3; ++run) {
+  for (int run = 0; run < runs; ++run) {
     Engine engine;
     engine.set_run_idle_groups(false);  // As with the editor closed.
     engine.SetParams(params);
@@ -99,7 +101,7 @@ double Time(const EngineParams& params, const wav::Audio& in,
 }
 
 int Main(int argc, char** argv) {
-  int block = 64;
+  int block = 64, runs = 3;
   double fs = 48000.0, seconds = 10.0;
   std::string filter;
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -108,6 +110,7 @@ int Main(int argc, char** argv) {
     else if (a == "--rate") fs = std::atof(argv[i + 1]);
     else if (a == "--seconds") seconds = std::atof(argv[i + 1]);
     else if (a == "--filter") filter = argv[i + 1];
+    else if (a == "--runs") runs = std::max(1, std::atoi(argv[i + 1]));
     else {
       std::fprintf(stderr, "unknown argument %s\n", a.c_str());
       return 2;
@@ -126,7 +129,7 @@ int Main(int argc, char** argv) {
   std::printf("%-32s %8s %10s\n", "case", "% core", "us/block");
   for (const Case& c : cases) {
     if (!filter.empty() && c.name.find(filter) == std::string::npos) continue;
-    const double t = Time(c.params, in, sc, fs, block);
+    const double t = Time(c.params, in, sc, fs, block, runs);
     const double audio = static_cast<double>(in.l.size() / block * block) / fs;
     std::printf("%-32s %8.3f %10.2f\n", c.name.c_str(), 100.0 * t / audio,
                 1e6 * t / (audio * fs / block));

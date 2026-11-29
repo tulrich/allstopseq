@@ -93,6 +93,22 @@ class Engine {
   int latency_ = 0;
   int control_phase_ = 0;
 
+  // Each band's routing in the chain, from params_ (ApplyStaticDesigns).
+  struct ChainBand {
+    bool on = false;    // Not Off or bypassed (it may still be fading).
+    bool ms = false;    // Works on mid/side.
+    bool both = true;   // Touches both components.
+    bool first = true;  // Else only the second (R or side).
+    bool solo = false;
+    bool still = true;  // No group moves it.
+  };
+  // Control updates each still band has had since its settings changed
+  // (not counting those during a crossfade); after a few it has settled
+  // (and gone idle if flat), and ControlUpdate skips it.
+  std::array<int, kNumBands> still_updates_{};
+  bool any_group_active_ = false;
+  std::array<ChainBand, kNumBands> chain_{};
+
   std::array<BandSlot, kNumBands> slots_{};
   std::array<DetectorFilter, kNumBands> band_detectors_{};
   std::array<DetectorFilter, kNumBands> solo_filters_{};
@@ -108,6 +124,7 @@ class Engine {
   std::array<double, kNumGroups> group_activity_{-1.0, -1.0, -1.0, -1.0};
   std::array<std::array<double, 2>, kNumBands> band_controls_{};
   std::array<VocoderShape, kNumBands> vocoder_shapes_{};
+  std::array<VocoderDesigner, kNumBands> vocoder_designers_{};
   std::array<MatchDesigner, kNumBands> match_designers_{};
   std::array<DelayLine, kNumChannels> delay_{};
 

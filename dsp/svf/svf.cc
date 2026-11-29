@@ -243,4 +243,34 @@ void SvfCell::SetTarget(const SvfCoeffs& c, int ramp_samples) {
   remaining_ = ramp_samples;
 }
 
+void StereoSvfCell::Snap(int lane, const SvfCoeffs& c) {
+  target_[lane] = c;
+  SetCurrent(lane == 0 ? c : Current(0), lane == 1 ? c : Current(1));
+  // The other lane may still be ramping; this one stays put.
+  for (F64x2* step : {&step_g_, &step_k_, &step_m0_, &step_m1_, &step_m2_}) {
+    step->set(lane, 0.0);
+  }
+  UpdateDerived();
+}
+
+void StereoSvfCell::SetTarget(int lane, const SvfCoeffs& c, int ramp_samples) {
+  if (ramp_samples <= 1) {
+    Snap(lane, c);
+    return;
+  }
+  target_[lane] = c;
+  remaining_ = ramp_samples;
+  const double inv = 1.0 / ramp_samples;
+  const SvfCoeffs cur[2] = {Current(0), Current(1)};
+  auto step = [&](double SvfCoeffs::*f) {
+    return F64x2((target_[0].*f - cur[0].*f) * inv,
+                 (target_[1].*f - cur[1].*f) * inv);
+  };
+  step_g_ = step(&SvfCoeffs::g);
+  step_k_ = step(&SvfCoeffs::k);
+  step_m0_ = step(&SvfCoeffs::m0);
+  step_m1_ = step(&SvfCoeffs::m1);
+  step_m2_ = step(&SvfCoeffs::m2);
+}
+
 }  // namespace eeq

@@ -41,6 +41,27 @@ void AddVocoderShape(const SpectralEnvelope& env, const GroupParams& gp,
 BandDesign DesignVocoder(double shift, double gain_db,
                          const VocoderShape& shape, double sample_rate);
 
+// DesignVocoder for the audio thread, which redesigns the bank every
+// control block: what depends only on the shift is cached, bells whose gain
+// hasn't moved (by 0.005 dB) are kept, and bells below a sixth of the sample
+// rate are bilinear (Q prewarped; as MatchDesigner), the rest
+// analog-matched.
+class VocoderDesigner {
+ public:
+  void Prepare(double sample_rate);
+  // Returns false (and leaves design() alone) when nothing changed.
+  bool Update(double shift, double gain_db, const VocoderShape& shape);
+  const BandDesign& design() const { return design_; }
+
+ private:
+  double fs_ = 48000.0;
+  bool valid_ = false;
+  double shift_ = 0.0, gain_db_ = 0.0;
+  std::array<double, kVocoderBands> hz_{}, g_{}, qw_{};
+  std::array<double, kVocoderBands> applied_{};  // Gain per bell, dB.
+  BandDesign design_;
+};
+
 }  // namespace eeq
 
 #endif  // EVERYTHINGEQ_DSP_BANDS_VOCODER_H_

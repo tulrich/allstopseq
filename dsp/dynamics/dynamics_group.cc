@@ -17,7 +17,7 @@ void DynamicsGroup::Prepare(double sample_rate) {
 }
 
 void DynamicsGroup::Reset() {
-  for (BandProcessor& f : sc_) f.Reset();
+  sc_.Reset();
   sig_a_.fill(kFloorPower);
   sig_b_.fill(kFloorPower);
   control_.fill(0.0);
@@ -66,7 +66,9 @@ void DynamicsGroup::DesignScFilter(bool snap_now) {
       d = DesignKWeighting(fs_);
       break;
   }
-  for (BandProcessor& f : sc_) f.Apply(d, snap_now ? 1 : kControlBlock);
+  for (int ch = 0; ch < kNumChannels; ++ch) {
+    sc_.Apply(ch, d, snap_now ? 1 : kControlBlock);
+  }
 }
 
 void DynamicsGroup::SetParams(const GroupParams& p) {
@@ -141,15 +143,17 @@ double DynamicsGroup::Follow(double target, Follower& f, bool snap) const {
 
 void DynamicsGroup::Process(double in0, double in1) {
   fresh_ = false;
-  filtered_[0] = sc_[0].Process(in0).y;
-  filtered_[1] = sc_[1].Process(in1).y;
+  const F64x2 filtered = sc_.Process(F64x2(in0, in1)).y;
+  filtered_[0] = filtered[0];
+  filtered_[1] = filtered[1];
   const double p0 = filtered_[0] * filtered_[0];
   const double p1 = filtered_[1] * filtered_[1];
   const double pmax = std::max(p0, p1);
   const double pw[kNumChannels] = {p0 + p_.link * (pmax - p0),
                                    p1 + p_.link * (pmax - p1)};
 
-  const bool tracking = p_.detect != DetectMode::kLevel;
+  // Pitch and Vowel track; Level and Spectrum use the gain computer.
+  const bool tracking = !UsesGainComputer(p_.detect);
   if (tracking) tracker_.Push(0.5 * (filtered_[0] + filtered_[1]));
   if (spectral()) spectrum_.Process(0.5 * (filtered_[0] + filtered_[1]));
 
@@ -162,8 +166,11 @@ void DynamicsGroup::Process(double in0, double in1) {
     sig_a_[ch] += coeff_a_ * (pw[ch] - sig_a_[ch]);
     sig_b_[ch] += coeff_b_ * (pw[ch] - sig_b_[ch]);
     const double a_db = FastPowerToDb(std::max(sig_a_[ch], kFloorPower));
-    const double b_db = FastPowerToDb(std::max(sig_b_[ch], kFloorPower));
-    trigger_[ch] = a_db - p_.alpha * b_db;
+    // The slow average only counts with some Alpha.
+    trigger_[ch] =
+        p_.alpha == 0.0
+            ? a_db
+            : a_db - p_.alpha * FastPowerToDb(std::max(sig_b_[ch], kFloorPower));
 
     double& d = control_[ch];
     if (tracking) {

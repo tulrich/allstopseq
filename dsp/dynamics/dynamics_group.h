@@ -144,7 +144,7 @@ class DynamicsGroup {
   double fs_ = 48000.0;
   GroupParams p_{};
   bool initialized_ = false;
-  std::array<BandProcessor, kNumChannels> sc_{};
+  StereoBandProcessor sc_;  // The SC filter, both channels.
   double coeff_a_ = 1.0, coeff_b_ = 1.0, coeff_attack_ = 1.0,
          coeff_release_ = 1.0;
   int hold_samples_ = 0;

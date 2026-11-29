@@ -386,8 +386,54 @@ TEST_CASE("Solo auditions the band's detector filter", "[routing]") {
   f.Apply(DesignDetector(BandType::kPeak, 1000.0, 4.0, kFs), 1);
   double err = 0.0;
   for (size_t i = 0; i < kLen; ++i)
-    err = std::max(err, std::abs(f.Process(0, x.l[i]) - y.l[i]));
+    err = std::max(err, std::abs(f.Process(F64x2(x.l[i], x.r[i]))[0] - y.l[i]));
   REQUIRE(err < 1e-6);
+}
+
+TEST_CASE("Flat bands idle, and wake without a jump", "[routing]") {
+  // A 0 dB bell idles (passing the input exactly).  Moved to +12 dB on a
+  // low sine, it restarts as a band switched on does, crossfading from the
+  // input: the output steps no more than when the same move starts from a
+  // band that was running (at 0.01 dB, which doesn't idle).
+  constexpr int kBlock = 64;
+  const size_t change = kLen / 2 / kBlock * kBlock;
+  auto run = [&](double q, double start_db, bool* idled) {
+    const Stereo x = Sine(kLen, 80.0, 0.5, kFs);
+    EngineParams p;
+    p.bands[2] = {BandType::kPeak, 100.0, start_db, q};
+    Engine e;
+    e.SetParams(p);
+    e.Prepare(kFs);
+    std::vector<float> l(kLen), r(kLen);
+    for (size_t pos = 0; pos + kBlock <= kLen; pos += kBlock) {
+      if (pos == change) {
+        *idled = e.band(2).idle();
+        p.bands[2].y = 12.0;
+        e.SetParams(p);
+      }
+      const float* ip[2] = {x.l.data() + pos, x.r.data() + pos};
+      float* op[2] = {l.data() + pos, r.data() + pos};
+      e.Process(ip, nullptr, op, kBlock);
+    }
+    REQUIRE_FALSE(e.band(2).idle());
+    if (*idled) {
+      for (size_t i = kLen / 4; i < change; ++i) REQUIRE(l[i] == x.l[i]);
+    }
+    double around = 0.0;
+    for (size_t i = change - 100; i < change + 4000; ++i) {
+      around = std::max(around, static_cast<double>(std::abs(l[i] - l[i - 1])));
+    }
+    return around;
+  };
+  for (const double q : {0.7, 4.0}) {
+    bool idled = false, warm_idled = true;
+    const double from_idle = run(q, 0.0, &idled);
+    const double from_running = run(q, 0.01, &warm_idled);
+    CAPTURE(q, from_idle, from_running);
+    REQUIRE(idled);
+    REQUIRE_FALSE(warm_idled);
+    REQUIRE(from_idle < 1.1 * from_running);
+  }
 }
 
 }  // namespace eeq::test

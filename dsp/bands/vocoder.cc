@@ -85,6 +85,58 @@ void AddVocoderShape(const SpectralEnvelope& env, const GroupParams& gp,
   }
 }
 
+void VocoderDesigner::Prepare(double sample_rate) {
+  fs_ = sample_rate;
+  valid_ = false;
+}
+
+bool VocoderDesigner::Update(double shift, double gain_db,
+                             const VocoderShape& shape) {
+  constexpr double kGainEpsilonDb = 0.005;
+  const double q = OctavesToQ(SpectralSpacingOctaves());
+  bool changed = false;
+  const bool reshift = !valid_ || shift != shift_;
+  if (reshift) {
+    shift_ = shift;
+    for (int i = 0; i < kVocoderBands; ++i) {
+      hz_[i] = std::clamp(SpectralBandHz(i) * shift, 20.0, 0.45 * fs_);
+      g_[i] = std::tan(kPi * hz_[i] / fs_);
+      qw_[i] = PrewarpQ(q, hz_[i], fs_);
+    }
+    design_.topology = BandTopology::kSerial;
+    design_.num_cells = kVocoderBands;
+    changed = true;
+  }
+  const Matrix& inv = InverseInteraction();
+  for (int i = 0; i < kVocoderBands; ++i) {
+    double gain = 0.0;
+    for (int j = 0; j < kVocoderBands; ++j) gain += inv[i][j] * shape[j];
+    gain = std::clamp(gain, -kMaxGainDb, kMaxGainDb);
+    if (!reshift && std::abs(gain - applied_[i]) < kGainEpsilonDb) continue;
+    applied_[i] = gain;
+    changed = true;
+    SvfCoeffs& c = design_.cells[i];
+    if (hz_[i] > fs_ / 6.0 && gain != 0.0) {
+      c = DesignSvf(SvfShape::kBell, hz_[i], q, gain, fs_);
+    } else {
+      // The bilinear bell, from the cached g and prewarped Q.
+      const double a = std::pow(10.0, gain / 40.0);
+      c.g = g_[i];
+      c.k = 1.0 / (qw_[i] * a);
+      c.m0 = 1.0;
+      c.m1 = c.k * (a * a - 1.0);
+      c.m2 = 0.0;
+    }
+  }
+  if (!valid_ || gain_db != gain_db_) {
+    gain_db_ = gain_db;
+    design_.post_gain = DbToGain(gain_db);
+    changed = true;
+  }
+  valid_ = true;
+  return changed;
+}
+
 BandDesign DesignVocoder(double shift, double gain_db,
                          const VocoderShape& shape, double sample_rate) {
   BandDesign d;

@@ -64,7 +64,10 @@ class SpectralEnvelope {
   double DbAtPosition(double p) const;  // p in band indices.
 
   double fs_ = 48000.0;
-  std::array<std::array<SvfCell, 2>, kSpectralBands> cells_{};
+  // Each band's two band-pass cells, bands paired in SIMD lanes: pair j
+  // holds bands 2j and 2j + 1.
+  static_assert(kSpectralBands % 2 == 0);
+  std::array<std::array<StereoSvfCell, 2>, kSpectralBands / 2> cells_{};
   std::array<double, kSpectralBands> env_{};
   double attack_ = 1.0, release_ = 1.0;
 };

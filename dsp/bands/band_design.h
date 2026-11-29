@@ -25,9 +25,16 @@ inline constexpr int kMaxBandCells = kMatchBands;
 
 // Stateless description of one band (one channel's coefficients).
 struct BandDesign {
+  // Leaves the cells unset: only the first num_cells are ever read, and
+  // setting all kMaxBandCells (for Match) costs more than designing most
+  // bands.
+  BandDesign() {}
+
   BandTopology topology = BandTopology::kPassthrough;
   int num_cells = 0;
-  std::array<SvfCoeffs, kMaxBandCells> cells{};
+  union {
+    std::array<SvfCoeffs, kMaxBandCells> cells;
+  };
   double post_gain = 1.0;
   bool crossover_high = false;  // HP at 24 dB/oct: y is the high output
   // Comb topology.

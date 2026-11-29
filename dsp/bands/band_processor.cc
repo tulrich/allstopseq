@@ -1,5 +1,6 @@
 #include "dsp/bands/band_processor.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "dsp/bands/vowel.h"
@@ -216,6 +217,124 @@ double BandProcessor::ReadComb(double delay) const {
          (f + 1.0) * f * (f - 1.0) / 6.0 * y2;
 }
 
+void StereoBandProcessor::ResetLane(int lane) {
+  for (StereoSvfCell& c : cells_) c.ResetLane(lane);
+  if (comb_buf_[lane]) {
+    std::fill(comb_buf_[lane], comb_buf_[lane] + comb_mask_ + 1, 0.0);
+  }
+}
+
+void StereoBandProcessor::Reset() {
+  for (int lane = 0; lane < kNumChannels; ++lane) ResetLane(lane);
+  comb_w_ = 0;
+}
+
+void StereoBandProcessor::Apply(int lane, const BandDesign& d,
+                                int ramp_samples) {
+  const bool comb = d.topology == BandTopology::kComb;
+  if (comb) {
+    comb_d_target_[lane] = d.comb_delay;
+    comb_slew_[lane] = d.comb_slew;
+  }
+  if (d.topology != topology_ || d.crossover_high != crossover_high_ ||
+      (comb && d.comb_sign != comb_sign_)) {
+    // A new topology: both lanes restart, the other one passing until its
+    // own design arrives.
+    topology_ = d.topology;
+    crossover_high_ = d.crossover_high;
+    comb_sign_ = d.comb_sign;
+    Reset();
+    for (StereoSvfCell& c : cells_) {
+      for (int l = 0; l < kNumChannels; ++l) c.Snap(l, SvfCoeffs::Identity());
+    }
+    lane_cells_.fill(0);
+    lane_ready_.fill(false);
+    num_cells_ = 0;
+    for (int l = 0; l < kNumChannels; ++l) {
+      post_[l].Snap(1.0);
+      comb_g_[l].Snap(0.0);
+      comb_dry_[l].Snap(1.0);
+      comb_wet_[l].Snap(0.0);
+      comb_d_[l] = comb_d_target_[l];
+    }
+  }
+  if (d.num_cells != lane_cells_[lane] || !lane_ready_[lane]) {
+    lane_ready_[lane] = true;
+    ResetLane(lane);
+    const int old_max = num_cells_;
+    lane_cells_[lane] = d.num_cells;
+    num_cells_ = std::max(lane_cells_[0], lane_cells_[1]);
+    for (int i = 0; i < num_cells_; ++i) {
+      cells_[i].Snap(lane, i < d.num_cells ? d.cells[i] : SvfCoeffs::Identity());
+    }
+    // Cells the other lane gains here pass its signal unchanged.
+    for (int i = old_max; i < num_cells_; ++i) {
+      cells_[i].Snap(1 - lane, SvfCoeffs::Identity());
+    }
+    post_[lane].Snap(d.post_gain);
+    comb_d_[lane] = comb_d_target_[lane];
+    comb_g_[lane].Snap(d.comb_g);
+    comb_dry_[lane].Snap(d.comb_dry);
+    comb_wet_[lane].Snap(d.comb_wet);
+    return;
+  }
+  comb_g_[lane].SetTarget(d.comb_g, ramp_samples);
+  comb_dry_[lane].SetTarget(d.comb_dry, ramp_samples);
+  comb_wet_[lane].SetTarget(d.comb_wet, ramp_samples);
+  for (int i = 0; i < d.num_cells; ++i) {
+    cells_[i].SetTarget(lane, d.cells[i], ramp_samples);
+  }
+  post_[lane].SetTarget(d.post_gain, ramp_samples);
+}
+
+StereoBandOutput StereoBandProcessor::Process(F64x2 x) {
+  switch (topology_) {
+    case BandTopology::kPassthrough:
+      return {x, F64x2(0.0)};
+    case BandTopology::kSerial: {
+      F64x2 v = x;
+      for (int i = 0; i < num_cells_; ++i) v = cells_[i].Process(v);
+      return {v * F64x2(post_[0].Next(), post_[1].Next()), F64x2(0.0)};
+    }
+    case BandTopology::kCrossover: {
+      const StereoSvfCell::Outputs s = cells_[0].Tick(x);
+      const F64x2 low = cells_[1].Tick(s.low).low;
+      const F64x2 high = cells_[2].Tick(s.high).high;
+      return crossover_high_ ? StereoBandOutput{high, low}
+                             : StereoBandOutput{low, high};
+    }
+    case BandTopology::kComb: {
+      if (!comb_buf_[0] || !comb_buf_[1]) return {x, F64x2(0.0)};
+      F64x2 y;
+      for (int lane = 0; lane < kNumChannels; ++lane) {
+        // The delay glides to its target, so a jump in f0 bends rather
+        // than clicks.
+        comb_d_[lane] += comb_slew_[lane] * (comb_d_target_[lane] - comb_d_[lane]);
+        const double c = x[lane] + comb_sign_ * comb_g_[lane].Next() *
+                                       ReadComb(lane, comb_d_[lane]);
+        comb_buf_[lane][comb_w_] = c;
+        y.set(lane, comb_dry_[lane].Next() * x[lane] + comb_wet_[lane].Next() * c);
+      }
+      comb_w_ = (comb_w_ + 1) & comb_mask_;
+      return {y, F64x2(0.0)};
+    }
+  }
+  return {x, F64x2(0.0)};
+}
+
+// As BandProcessor::ReadComb, on lane's delay line.
+double StereoBandProcessor::ReadComb(int lane, double delay) const {
+  const int i = static_cast<int>(delay);
+  const double f = delay - i;
+  const double* buf = comb_buf_[lane];
+  auto at = [&](int k) { return buf[(comb_w_ - k) & comb_mask_]; };
+  const double ym1 = at(i - 1), y0 = at(i), y1 = at(i + 1), y2 = at(i + 2);
+  return -f * (f - 1.0) * (f - 2.0) / 6.0 * ym1 +
+         (f + 1.0) * (f - 1.0) * (f - 2.0) / 2.0 * y0 -
+         (f + 1.0) * f * (f - 2.0) / 2.0 * y1 +
+         (f + 1.0) * f * (f - 1.0) / 6.0 * y2;
+}
+
 void BandSlot::Prepare(double sample_rate) {
   fs_ = sample_rate;
   initialized_ = false;
@@ -223,21 +342,18 @@ void BandSlot::Prepare(double sample_rate) {
   while (size < fs_ / kCombMinHz + 8) size *= 2;
   for (int ch = 0; ch < kNumChannels; ++ch) {
     comb_buf_[ch].assign(static_cast<size_t>(size), 0.0);
-    cur_[ch] = BandProcessor{};
-    prev_[ch] = BandProcessor{};
-    cur_[ch].SetCombBuffer(comb_buf_[ch].data(), size);
-    prev_[ch].SetCombBuffer(comb_buf_[ch].data(), size);
   }
+  cur_ = FreshProcessor();
+  prev_ = FreshProcessor();
   Reset();
 }
 
 void BandSlot::Reset() {
-  for (int ch = 0; ch < kNumChannels; ++ch) {
-    cur_[ch].Reset();
-    prev_[ch].Reset();
-  }
+  cur_.Reset();
+  prev_.Reset();
   fade_ = 0;
 }
+
 
 bool BandSlot::Changed(const ResolvedBand& a, const ResolvedBand& b) {
   auto rel = [](double u, double v) {
@@ -247,82 +363,142 @@ bool BandSlot::Changed(const ResolvedBand& a, const ResolvedBand& b) {
          a.option != b.option || std::abs(a.makeup_db - b.makeup_db) > 0.005;
 }
 
+namespace {
+
+// Whether a design passes its input exactly (to within rounding): a 0 dB
+// bell or shelf, or no cells at all.
+bool IsFlat(const BandDesign& d) {
+  if (d.topology == BandTopology::kPassthrough) return true;
+  if (d.topology != BandTopology::kSerial) return false;
+  constexpr double kEps = 1e-9;  // -180 dB: rounding in the matched designs.
+  if (std::abs(d.post_gain - 1.0) > kEps) return false;
+  for (int i = 0; i < d.num_cells; ++i) {
+    const SvfCoeffs& c = d.cells[i];
+    if (std::abs(c.m0 - 1.0) > kEps || std::abs(c.m1) > kEps ||
+        std::abs(c.m2) > kEps) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
+void BandSlot::Wake(bool snap_now) {
+  idle_ = false;
+  flat_updates_ = 0;
+  prev_ = FreshProcessor();  // Passes its input.
+  cur_ = FreshProcessor();
+  for (int ch = 0; ch < kNumChannels; ++ch) cur_.Apply(ch, design_[ch], 1);
+  fade_ = snap_now ? 0 : kFadeSamples;
+}
+
 void BandSlot::Update(BandType type,
                       const std::array<ResolvedBand, kNumChannels>& p,
-                      bool snap_now) {
+                      bool snap_now, bool may_idle) {
   const bool type_changed = initialized_ && type != type_;
-  if (type_changed) {
-    prev_ = cur_;
-    fade_ = kFadeSamples;
-  }
+  std::array<bool, kNumChannels> changed{};
   for (int ch = 0; ch < kNumChannels; ++ch) {
     if (initialized_ && !type_changed && !Changed(p[ch], last_[ch])) continue;
     last_[ch] = p[ch];
-    design_[ch] = DesignResolvedBand(type, p[ch], fs_);
-    if (type_changed) cur_[ch] = FreshProcessor(ch);
-    cur_[ch].Apply(design_[ch], snap_now ? 1 : kControlBlock);
+    KeepDesign(ch, DesignResolvedBand(type, p[ch], fs_));
+    changed[ch] = true;
   }
   type_ = type;
   initialized_ = true;
+  const bool flat = may_idle && IsFlat(design_[0]) && IsFlat(design_[1]);
+  if (idle_) {
+    if (!flat) Wake(snap_now);
+    return;
+  }
+  if (type_changed) {
+    prev_ = cur_;
+    fade_ = kFadeSamples;
+    cur_ = FreshProcessor();
+  }
+  for (int ch = 0; ch < kNumChannels; ++ch) {
+    if (changed[ch]) cur_.Apply(ch, design_[ch], snap_now ? 1 : kControlBlock);
+  }
+  // Idle once a flat design has been reached (its ramp, one control block,
+  // done) and any crossfade is over.
+  flat_updates_ = flat && fade_ == 0 ? flat_updates_ + 1 : 0;
+  if (flat_updates_ >= 2) idle_ = true;
 }
 
-BandProcessor BandSlot::FreshProcessor(int ch) {
-  BandProcessor p;
-  if (!comb_buf_[ch].empty()) {
-    p.SetCombBuffer(comb_buf_[ch].data(),
-                    static_cast<int>(comb_buf_[ch].size()));
+void BandSlot::KeepDesign(int ch, const BandDesign& d) {
+  BandDesign& kept = design_[ch];
+  const int n = d.num_cells;
+  // All but the cells, then only the cells in use.
+  kept.topology = d.topology;
+  kept.num_cells = n;
+  kept.post_gain = d.post_gain;
+  kept.crossover_high = d.crossover_high;
+  kept.comb_delay = d.comb_delay;
+  kept.comb_g = d.comb_g;
+  kept.comb_sign = d.comb_sign;
+  kept.comb_dry = d.comb_dry;
+  kept.comb_wet = d.comb_wet;
+  kept.comb_slew = d.comb_slew;
+  std::copy(d.cells.begin(), d.cells.begin() + n, kept.cells.begin());
+}
+
+StereoBandProcessor BandSlot::FreshProcessor() {
+  StereoBandProcessor p;
+  if (!comb_buf_[0].empty()) {
+    p.SetCombBuffers(comb_buf_[0].data(), comb_buf_[1].data(),
+                     static_cast<int>(comb_buf_[0].size()));
   }
   return p;
 }
 
 void BandSlot::UpdateDesign(BandType type, const BandDesign& d, bool snap_now) {
+  if (idle_) {
+    for (int ch = 0; ch < kNumChannels; ++ch) KeepDesign(ch, d);
+    type_ = type;
+    Wake(snap_now);
+    return;
+  }
   const bool type_changed = initialized_ && type != type_;
   if (type_changed) {
     prev_ = cur_;
     fade_ = kFadeSamples;
+    cur_ = FreshProcessor();
   }
   for (int ch = 0; ch < kNumChannels; ++ch) {
-    design_[ch] = d;
-    if (type_changed) cur_[ch] = FreshProcessor(ch);
-    cur_[ch].Apply(d, snap_now ? 1 : kControlBlock);
+    cur_.Apply(ch, d, snap_now ? 1 : kControlBlock);
+    KeepDesign(ch, d);
   }
   type_ = type;
   initialized_ = true;
 }
 
-BandOutput BandSlot::Process(int ch, double x) {
-  const BandOutput a = cur_[ch].Process(x);
+StereoBandOutput BandSlot::ProcessActive(F64x2 x) {
+  const StereoBandOutput a = cur_.Process(x);
   if (fade_ == 0) return a;
-  const BandOutput b = prev_[ch].Process(x);
+  const StereoBandOutput b = prev_.Process(x);
   const double t = 1.0 - static_cast<double>(fade_) / kFadeSamples;
-  return {t * a.y + (1.0 - t) * b.y, t * a.comp + (1.0 - t) * b.comp};
+  return {F64x2(t) * a.y + F64x2(1.0 - t) * b.y,
+          F64x2(t) * a.comp + F64x2(1.0 - t) * b.comp};
 }
 
 void DetectorFilter::Reset() {
-  for (auto& ch_cells : cells_)
-    for (SvfCell& c : ch_cells) c.Reset();
+  for (StereoSvfCell& c : cells_) c.Reset();
 }
 
 void DetectorFilter::Apply(const DetectorDesign& d, int ramp_samples) {
   const bool structural = d.num_cells != num_cells_;
   num_cells_ = d.num_cells;
-  for (auto& ch_cells : cells_) {
-    for (int i = 0; i < num_cells_; ++i) {
+  for (int i = 0; i < num_cells_; ++i) {
+    StereoSvfCell& c = cells_[i];
+    if (structural) c.Reset();
+    for (int ch = 0; ch < kNumChannels; ++ch) {
       if (structural) {
-        ch_cells[i].Reset();
-        ch_cells[i].Snap(d.cells[i]);
+        c.Snap(ch, d.cells[i]);
       } else {
-        ch_cells[i].SetTarget(d.cells[i], ramp_samples);
+        c.SetTarget(ch, d.cells[i], ramp_samples);
       }
     }
   }
-}
-
-double DetectorFilter::Process(int ch, double x) {
-  if (num_cells_ == 0) return x;
-  double sum = 0.0;
-  for (int i = 0; i < num_cells_; ++i) sum += cells_[ch][i].Process(x);
-  return sum;
 }
 
 }  // namespace eeq
