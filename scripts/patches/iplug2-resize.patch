@@ -101,7 +101,7 @@
  EMsgBoxResult IGraphicsMac::ShowMessageBox(const char* str, const char* title, EMsgBoxType type, IMsgBoxCompletionHandlerFunc completionHandler)
 --- a/IGraphics/Platforms/IGraphicsMac_view.mm
 +++ b/IGraphics/Platforms/IGraphicsMac_view.mm
-@@ -630,6 +630,24 @@
+@@ -630,6 +630,28 @@
    return YES;
  }
  
@@ -115,9 +115,13 @@
 +  if (!mGraphics || mGraphics->GetResizerMode() != EUIResizerMode::Size)
 +    return;
 +
++  // Round up, so the UI covers the whole view: rounding down leaves a
++  // strip of the Metal drawable undrawn at fractional sizes (Logic's View
++  // percentages), showing garbage.  The slack absorbs float error in our
++  // own whole-point resizes.
 +  const float scale = mGraphics->GetDrawScale();
-+  const int w = static_cast<int>(std::round(newSize.width / scale));
-+  const int h = static_cast<int>(std::round(newSize.height / scale));
++  const int w = static_cast<int>(std::ceil(newSize.width / scale - 0.01));
++  const int h = static_cast<int>(std::ceil(newSize.height / scale - 0.01));
 +
 +  if (w != mGraphics->Width() || h != mGraphics->Height())
 +    mGraphics->Resize(w, h, mGraphics->GetDrawScale(), false);
