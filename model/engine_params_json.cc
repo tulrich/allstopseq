@@ -341,7 +341,9 @@ json EngineParamsToJson(const EngineParams& p) {
 json MatchCurveToJson(const MatchCurve& curve) {
   json db = json::array();
   for (float v : curve.db) db.push_back(std::round(v * 100.0) / 100.0);
-  return {{"name", std::string(curve.name.data())}, {"db", db}};
+  json j = {{"name", std::string(curve.name.data())}, {"db", db}};
+  if (curve.inverted) j["inverted"] = true;
+  return j;
 }
 
 std::optional<MatchCurve> MatchCurveFromJson(const json& j) {
@@ -361,6 +363,9 @@ std::optional<MatchCurve> MatchCurveFromJson(const json& j) {
   }
   MatchCurve curve;
   SetMatchCurve(curve, name->get<std::string>().c_str(), shape);
+  const auto inverted = j.find("inverted");
+  curve.inverted = inverted != j.end() && inverted->is_boolean() &&
+                   inverted->get<bool>();
   return curve;
 }
 

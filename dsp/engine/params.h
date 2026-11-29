@@ -181,11 +181,13 @@ struct MatchCurve {
   std::array<char, 64> name{};  // Empty: none loaded.
   MatchShape db{};
   MatchShape gains{};
+  // db is the loaded or learned curve flipped (a measurement's correction).
+  bool inverted = false;
 
   bool loaded() const { return name[0] != '\0'; }
   // The fit follows from the target.
   bool operator==(const MatchCurve& o) const {
-    return name == o.name && db == o.db;
+    return name == o.name && db == o.db && inverted == o.inverted;
   }
 };
 using MatchCurves = std::array<MatchCurve, kNumBands>;

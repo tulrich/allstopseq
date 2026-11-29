@@ -8,6 +8,7 @@
 
 #include "IControls.h"
 #include "model/editor_layout.h"
+#include "model/match_curve.h"
 #include "model/spectrum_analyzer.h"
 #include "plugin/ui/detector_scope.h"
 #include "plugin/ui/editor_model.h"
@@ -106,7 +107,19 @@ class Editor {
   void PlaceOptionRow(BandType type);
   // Asks for a curve file and loads it into `band` (PLAN.md Phase 2 item
   // 11).
-  void LoadCurve(int band, bool invert);
+  void LoadCurve(int band);
+  // Learning a Match curve from the audio, while the editor is open: from
+  // Sidechain (the sidechain is the reference, the input the source, both
+  // at once), or in two steps, Reference (the input's spectrum, held for
+  // any Everything EQ in the process) then Source (the input against it).
+  // The band's curve follows each second of Sidechain or Source learning.
+  enum class Learn { kOff, kSidechain, kReference, kSource };
+  void StartLearn(Learn mode, int band);
+  void UpdateLearn(bool final);
+  // Stops learning, keeping what was learned or putting the curve back.
+  void StopLearn(bool keep);
+  // "Learning 12 s", for the Curve field.
+  std::string LearnLabel() const;
   void UpdateDynamicsPanel(const ParamValues& v);
   std::string Display(int param_id) const;
   // The folded Trigger section's summary: the threshold (or rise), then the
@@ -147,6 +160,11 @@ class Editor {
   iplug::igraphics::IRECT option_rect_;
   bool option_row_match_ = false;
   WDL_String curve_dir_;  // Where the last curve came from.
+  Learn learn_ = Learn::kOff;
+  int learn_band_ = -1;
+  MatchCurve learn_before_;     // The curve before learning, for Cancel.
+  double learn_shown_s_ = 0.0;  // Source seconds behind the curve shown.
+  SpectrumAverage learn_reference_, learn_source_;
   ParamField* bypass_field_ = nullptr;
   ParamField* solo_field_ = nullptr;
   std::array<ParamField*, 3> dials_{};

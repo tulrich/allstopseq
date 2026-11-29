@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "IControls.h"
+#include "dsp/bands/match.h"
 #include "model/band_clipboard.h"
 #include "model/match_curve.h"
 #include "model/slot_mapping.h"
@@ -47,6 +48,18 @@ int Int(double v) { return static_cast<int>(std::lround(v)); }
 std::optional<BandClip>& Clipboard() {
   static std::optional<BandClip> clip;
   return clip;
+}
+
+// A learned reference spectrum (the Curve menu's Learn Reference), shared
+// like the clipboard so it can be learned on one track and matched on
+// another.
+struct LearnedReference {
+  MatchShape shape{};
+  double seconds = 0.0;
+};
+std::optional<LearnedReference>& HeldReference() {
+  static std::optional<LearnedReference> ref;
+  return ref;
 }
 
 std::string Upper(std::string s) {
@@ -149,21 +162,79 @@ void Editor::BuildStrip() {
   chan_field_ = AddBandField(BandField::kChan, "CHAN", 62.f, kField);
   chan_field_->SetTooltip("Which channels the band processes.");
   option_field_ = AddBandField(BandField::kOption, "OPTION", 62.f, kField);
+  enum CurveAction {
+    kLoad, kLearnSidechain, kLearnReference, kLearnSource, kInvert, kClear,
+    kStopLearn, kCancelLearn
+  };
   curve_button_ = new MenuButton(
       ig::IRECT(), "CURVE", 62.f,
-      {"Load Curve...", "Load Inverted (Correction)...", "Clear"},
-      [this](int item) {
+      [this]() -> std::vector<MenuButton::Item> {
+        if (learn_ != Learn::kOff) {
+          return {{learn_ == Learn::kReference ? "Stop Learning (Keep "
+                                                 "Reference)"
+                                               : "Stop Learning (Keep Curve)",
+                   kStopLearn},
+                  {"Cancel Learning", kCancelLearn}};
+        }
         const int band = std::max(0, model_.SelectedBand());
-        if (item == 2) {
-          model_.SetMatch(band, MatchCurve{});
-        } else {
-          LoadCurve(band, item == 1);
+        const MatchCurve curve = model_.Match()[band];
+        const std::optional<LearnedReference>& ref = HeldReference();
+        char source[80];
+        std::snprintf(source, sizeof(source),
+                      "Learn Source (Match to the %.0f s Reference)",
+                      ref ? ref->seconds : 0.0);
+        return {
+            {"Load Curve...", kLoad},
+            {"", 0},
+            {"Learn from Sidechain (Match the Input to It)", kLearnSidechain,
+             sc_connected_},
+            {"Learn Reference (Play the Sound to Match)", kLearnReference},
+            {ref ? source : "Learn Source (Learn a Reference First)",
+             kLearnSource, ref.has_value()},
+            {"", 0},
+            {"Invert (Correction)", kInvert, curve.loaded(), curve.inverted},
+            {"Clear", kClear, curve.loaded()},
+        };
+      },
+      [this](int action) {
+        const int band = std::max(0, model_.SelectedBand());
+        switch (action) {
+          case kLoad:
+            LoadCurve(band);
+            break;
+          case kLearnSidechain:
+            StartLearn(Learn::kSidechain, band);
+            break;
+          case kLearnReference:
+            StartLearn(Learn::kReference, band);
+            break;
+          case kLearnSource:
+            StartLearn(Learn::kSource, band);
+            break;
+          case kInvert: {
+            MatchCurve curve = model_.Match()[band];
+            InvertMatchCurve(curve);
+            model_.SetMatch(band, curve);
+            break;
+          }
+          case kClear:
+            model_.SetMatch(band, MatchCurve{});
+            break;
+          case kStopLearn:
+            StopLearn(true);
+            break;
+          case kCancelLearn:
+            StopLearn(false);
+            break;
         }
       });
   curve_button_->SetTooltip(
-      "The response this Match band imposes: an impulse response (.wav) or "
-      "a measurement (frequency / dB text, e.g. from REW), smoothed to 1/6 "
-      "octave. Inverted turns a measurement into its correction.");
+      "The response this Match band imposes: loaded from an impulse "
+      "response (.wav) or a measurement (frequency / dB text, e.g. from "
+      "REW), or learned from audio as it plays, and smoothed to 1/6 octave. "
+      "Learn from Sidechain matches this track's input to the sidechain; "
+      "without one, Learn Reference on the sound to match, then Learn "
+      "Source here. Invert turns a measurement into its correction.");
   graphics_.AttachControl(curve_button_);
   bypass_field_ = AddBandField(BandField::kBypass, "BYP", 0.f, kToggle);
   solo_field_ = AddBandField(BandField::kSolo, "SOLO", 0.f, kToggle);
@@ -468,17 +539,17 @@ void Editor::PlaceOptionRow(BandType type) {
   Place(curve_button_, show && option_row_match_, option_rect_);
 }
 
-void Editor::LoadCurve(int band, bool invert) {
+void Editor::LoadCurve(int band) {
   WDL_String file;
   WDL_String dir = curve_dir_;
   graphics_.PromptForFile(
       file, dir, ig::EFileAction::Open, "wav wave txt frd csv",
-      [this, band, invert](const WDL_String& chosen, const WDL_String& path) {
+      [this, band](const WDL_String& chosen, const WDL_String& path) {
         if (!chosen.GetLength()) return;  // Cancelled.
         curve_dir_ = path;
         std::string error;
         const std::optional<MatchCurve> curve =
-            LoadMatchFile(chosen.Get(), invert, &error);
+            LoadMatchFile(chosen.Get(), &error);
         if (!curve) {
           graphics_.ShowMessageBox(("Can't load the curve: " + error).c_str(),
                                    "Everything EQ", ig::kMB_OK);
@@ -486,6 +557,76 @@ void Editor::LoadCurve(int band, bool invert) {
         }
         model_.SetMatch(band, *curve);
       });
+}
+
+void Editor::StartLearn(Learn mode, int band) {
+  learn_ = mode;
+  learn_band_ = band;
+  learn_before_ = model_.Match()[band];
+  learn_shown_s_ = 0.0;
+  learn_reference_.Clear();
+  learn_source_.Clear();
+}
+
+void Editor::UpdateLearn(bool final) {
+  if (learn_ == Learn::kOff || learn_ == Learn::kReference) return;
+  const double fs = model_.SampleRate();
+  const double seconds = learn_source_.Seconds(fs);
+  if (!final && seconds - learn_shown_s_ < 1.0) return;
+  std::optional<MatchShape> reference;
+  if (learn_ == Learn::kSidechain) {
+    reference = learn_reference_.Shape(fs);
+  } else if (HeldReference()) {
+    reference = HeldReference()->shape;
+  }
+  const std::optional<MatchShape> source = learn_source_.Shape(fs);
+  if (!reference || !source) return;
+  learn_shown_s_ = seconds;
+  MatchCurve curve;
+  SetMatchCurve(curve,
+                learn_ == Learn::kSidechain ? "Learned from sidechain"
+                                            : "Learned from reference",
+                MatchDifference(*reference, *source));
+  model_.SetMatch(learn_band_, curve);
+}
+
+void Editor::StopLearn(bool keep) {
+  const Learn mode = learn_;
+  if (mode == Learn::kOff) return;
+  const char* nothing = nullptr;
+  if (!keep) {
+    if (mode != Learn::kReference) model_.SetMatch(learn_band_, learn_before_);
+  } else if (mode == Learn::kReference) {
+    const double fs = model_.SampleRate();
+    if (const std::optional<MatchShape> shape = learn_reference_.Shape(fs)) {
+      HeldReference() = LearnedReference{*shape, learn_reference_.Seconds(fs)};
+    } else {
+      nothing = "No audio was heard, so no reference was learned.";
+    }
+  } else {
+    UpdateLearn(true);
+    if (learn_shown_s_ == 0.0) {
+      nothing = mode == Learn::kSidechain
+                    ? "Nothing was learned: it needs audio on both the input "
+                      "and the sidechain."
+                    : "No audio was heard on the input, so nothing was "
+                      "learned.";
+    }
+  }
+  learn_ = Learn::kOff;
+  if (nothing) graphics_.ShowMessageBox(nothing, "Everything EQ", ig::kMB_OK);
+}
+
+std::string Editor::LearnLabel() const {
+  const double fs = model_.SampleRate();
+  const double seconds = learn_ == Learn::kReference
+                             ? learn_reference_.Seconds(fs)
+                             : learn_source_.Seconds(fs);
+  char text[48];
+  std::snprintf(text, sizeof(text), "%s %.0f s",
+                learn_ == Learn::kReference ? "Learning ref" : "Learning",
+                seconds);
+  return text;
 }
 
 void Editor::Connect(int slot) {
@@ -756,7 +897,10 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
   if ((type == BandType::kMatch) != option_row_match_) PlaceOptionRow(type);
   if (option_row_match_) {
     const MatchCurve curve = model_.Match()[band];
-    curve_button_->SetText(curve.loaded() ? curve.name.data() : "Load...");
+    curve_button_->SetText(learn_ != Learn::kOff && band == learn_band_
+                               ? LearnLabel()
+                           : curve.loaded() ? curve.name.data()
+                                            : "Load...");
   }
   const int group = Int(v[BandParamId(band, BandField::kDynGroup)]);
   const auto target =
@@ -976,8 +1120,23 @@ void Editor::Idle(const EditorIdleData& data) {
                      source, samples_.data(),
                      static_cast<int>(samples_.size()))) > 0;) {
       analyzer.AddSamples(samples_.data(), n);
+      const bool input = source == Source::kPre;
+      if ((input && learn_ == Learn::kReference) ||
+          (source == Source::kSidechain && learn_ == Learn::kSidechain)) {
+        learn_reference_.AddSamples(samples_.data(), n);
+      } else if (input && (learn_ == Learn::kSidechain ||
+                           learn_ == Learn::kSource)) {
+        learn_source_.AddSamples(samples_.data(), n);
+      }
     }
   }
+  // A learning band that stops being a Match band ends its learning.
+  if (learn_ != Learn::kOff &&
+      static_cast<BandType>(Int(model_.Values()[BandParamId(
+          learn_band_, BandField::kType)])) != BandType::kMatch) {
+    learn_ = Learn::kOff;
+  }
+  UpdateLearn(false);
 
   const ParamValues v = model_.Values();
   graph_->Refresh();

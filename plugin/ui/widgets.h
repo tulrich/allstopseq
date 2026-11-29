@@ -127,11 +127,19 @@ class TextButton final : public iplug::igraphics::IControl {
 };
 
 // A "LABEL [ text ▾ ]" field that opens a menu of actions (e.g. a Match
-// band's curve: load, load inverted, clear).  on_choose gets the item.
+// band's curve: load, learn, invert, clear), built when it opens.
+// on_choose gets the chosen item's tag.
 class MenuButton final : public iplug::igraphics::IControl {
  public:
+  struct Item {
+    std::string text;  // Empty: a separator.
+    int tag = 0;
+    bool enabled = true;
+    bool checked = false;
+  };
+
   MenuButton(const iplug::igraphics::IRECT& bounds, std::string label,
-             float label_width, std::vector<std::string> items,
+             float label_width, std::function<std::vector<Item>()> items,
              std::function<void(int)> on_choose)
       : IControl(bounds),
         label_(std::move(label)),
@@ -182,16 +190,27 @@ class MenuButton final : public iplug::igraphics::IControl {
   }
 
   void OnMouseDown(float, float, const iplug::igraphics::IMouseMod&) override {
+    namespace ig = iplug::igraphics;
     menu_.Clear();
-    for (const std::string& item : items_) menu_.AddItem(item.c_str());
+    for (const Item& item : items_()) {
+      if (item.text.empty()) {
+        menu_.AddSeparator();
+        continue;
+      }
+      const int flags =
+          (item.enabled ? 0 : ig::IPopupMenu::Item::kDisabled) |
+          (item.checked ? ig::IPopupMenu::Item::kChecked : 0);
+      menu_.AddItem(new ig::IPopupMenu::Item(item.text.c_str(), flags,
+                                             item.tag));
+    }
     GetUI()->CreatePopupMenu(*this, menu_,
                              mRECT.GetReducedFromLeft(label_width_));
   }
 
   void OnPopupMenuSelection(iplug::igraphics::IPopupMenu* menu,
                             int) override {
-    if (!menu || menu->GetChosenItemIdx() < 0) return;
-    if (on_choose_) on_choose_(menu->GetChosenItemIdx());
+    if (!menu || !menu->GetChosenItem()) return;
+    if (on_choose_) on_choose_(menu->GetChosenItem()->GetTag());
   }
 
   void OnMouseOver(float x, float y,
@@ -207,7 +226,7 @@ class MenuButton final : public iplug::igraphics::IControl {
  private:
   std::string label_;
   float label_width_;
-  std::vector<std::string> items_;
+  std::function<std::vector<Item>()> items_;
   std::function<void(int)> on_choose_;
   std::string text_;
   iplug::igraphics::IPopupMenu menu_;

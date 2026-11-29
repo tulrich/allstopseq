@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <complex>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -309,21 +310,18 @@ TEST_CASE("Match files load", "[match]") {
     f << "* REW export\n100 80\n10000 86\n";
   }
   std::string error;
-  std::optional<MatchCurve> c = LoadMatchFile(dir / "speaker.txt", false, &error);
+  std::optional<MatchCurve> c = LoadMatchFile(dir / "speaker.txt", &error);
   REQUIRE(c);
   REQUIRE(std::string(c->name.data()) == "speaker");
   REQUIRE(c->db[60] > c->db[0] + 5.5);
-  c = LoadMatchFile(dir / "speaker.txt", true, &error);
-  REQUIRE(c);
-  REQUIRE(std::string(c->name.data()) == "speaker (inverted)");
-  REQUIRE(c->db[60] < c->db[0] - 5.5);
+  REQUIRE_FALSE(c->inverted);
   // An impulse response: a unit impulse is flat.
   wav::Audio a;
   a.l.assign(4800, 0.0f);
   a.l[0] = 1.0f;
   a.r = a.l;
   wav::Write((dir / "flat.wav").string(), a);
-  c = LoadMatchFile(dir / "flat.wav", false, &error);
+  c = LoadMatchFile(dir / "flat.wav", &error);
   REQUIRE(c);
   for (float db : c->db) REQUIRE(std::abs(db) < 0.01);
   // Junk.
@@ -331,9 +329,71 @@ TEST_CASE("Match files load", "[match]") {
     std::ofstream f(dir / "junk.wav");
     f << "RIFF....WAVEfmt ";
   }
-  REQUIRE_FALSE(LoadMatchFile(dir / "junk.wav", false, &error));
+  REQUIRE_FALSE(LoadMatchFile(dir / "junk.wav", &error));
   REQUIRE_FALSE(error.empty());
-  REQUIRE_FALSE(LoadMatchFile(dir / "missing.txt", false, &error));
+  REQUIRE_FALSE(LoadMatchFile(dir / "missing.txt", &error));
+}
+
+TEST_CASE("A loaded curve inverts and back, and keeps it saved", "[match]") {
+  const MatchCurve original = Curve(SmallSpeaker);
+  MatchCurve c = original;
+  InvertMatchCurve(c);
+  REQUIRE(c.inverted);
+  REQUIRE(std::string(c.name.data()) == "test");
+  for (int i = 0; i < kMatchBands; ++i) REQUIRE(c.db[i] == -original.db[i]);
+  REQUIRE_FALSE(c == original);
+  const MatchCurve back = *MatchCurveFromJson(MatchCurveToJson(c));
+  REQUIRE(back == c);
+  REQUIRE_FALSE(MatchCurveToJson(original).contains("inverted"));
+  InvertMatchCurve(c);
+  REQUIRE(c == original);
+}
+
+TEST_CASE("Learning a curve from audio", "[match]") {
+  // Noise, and the same noise through a one-pole lowpass at 1 kHz: the
+  // learned curve from the noise to the filtered noise is the filter.
+  const int n = static_cast<int>(30 * kFs);
+  std::vector<float> noise(n), filtered(n);
+  uint32_t seed = 1;
+  const double a = std::exp(-2.0 * M_PI * 1000.0 / kFs);
+  double y = 0.0;
+  for (int i = 0; i < n; ++i) {
+    seed = seed * 1664525u + 1013904223u;
+    noise[i] = static_cast<float>(seed / 4294967296.0 - 0.5);
+    y = a * y + (1.0 - a) * noise[i];
+    filtered[i] = static_cast<float>(y);
+  }
+  SpectrumAverage reference, source;
+  // In uneven pieces, as the UI pops them.
+  for (int i = 0; i < n;) {
+    const int k = std::min(n - i, 1000 + (i % 3001));
+    reference.AddSamples(filtered.data() + i, k);
+    source.AddSamples(noise.data() + i, k);
+    i += k;
+  }
+  REQUIRE(source.Seconds(kFs) > 29.0);
+  const MatchShape learned =
+      MatchDifference(*reference.Shape(kFs), *source.Shape(kFs));
+  const MatchShape expected = MatchDifference(
+      ShapeOf([&](double hz) {
+        const double w = 2.0 * M_PI * hz / kFs;
+        return 20.0 * std::log10((1.0 - a) /
+                                 std::abs(1.0 - a * std::polar(1.0, -w)));
+      }),
+      MatchShape{});
+  for (int i = 0; i < kMatchBands; ++i) {
+    const double hz = MatchBandHz(i);
+    if (hz < 40.0 || hz > 16000.0) continue;
+    INFO(hz << " Hz: " << learned[i] << " vs " << expected[i]);
+    REQUIRE(std::abs(learned[i] - expected[i]) < 0.75);
+  }
+
+  // Silence doesn't count.
+  SpectrumAverage quiet;
+  const std::vector<float> zeros(SpectrumAverage::kFftSize * 4, 0.0f);
+  quiet.AddSamples(zeros.data(), static_cast<int>(zeros.size()));
+  REQUIRE(quiet.Seconds(kFs) == 0.0);
+  REQUIRE_FALSE(quiet.Shape(kFs));
 }
 
 }  // namespace eeq::test

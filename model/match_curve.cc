@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <numbers>
 #include <stdexcept>
 
 #include "dsp/bands/match.h"
@@ -28,6 +29,37 @@ constexpr std::uintmax_t kMaxTextBytes = 16u << 20;
 
 void SetError(std::string* error, std::string message) {
   if (error) *error = std::move(message);
+}
+
+// Each point's power, from FFT bin powers (`bin_power(k)` for bins 1 to
+// nyquist_bin): the mean of the bins within its window, or the nearest bin
+// where none falls inside.  Points above Nyquist hold the last below.
+template <typename BinPower>
+MatchShape ShapeFromBins(BinPower bin_power, int nyquist_bin, double bin_hz,
+                         double sample_rate) {
+  MatchShape shape{};
+  double last_db = 0.0;
+  for (int i = 0; i < kMatchBands; ++i) {
+    const double center = MatchBandHz(i);
+    if (center >= 0.5 * sample_rate) {
+      shape[i] = static_cast<float>(last_db);
+      continue;
+    }
+    int lo = static_cast<int>(
+        std::ceil(center * std::exp2(-kHalfWindowOct) / bin_hz));
+    int hi = static_cast<int>(
+        std::floor(center * std::exp2(kHalfWindowOct) / bin_hz));
+    lo = std::clamp(lo, 1, nyquist_bin);
+    hi = std::clamp(hi, 1, nyquist_bin);
+    if (hi < lo) lo = hi = std::clamp(
+                     static_cast<int>(std::lround(center / bin_hz)), 1,
+                     nyquist_bin);
+    double power = 0.0;
+    for (int k = lo; k <= hi; ++k) power += bin_power(k);
+    last_db = 10.0 * std::log10(std::max(power / (hi - lo + 1), kFloorPower));
+    shape[i] = static_cast<float>(last_db);
+  }
+  return shape;
 }
 
 // Shifts the shape so its mean over the normalization range is 0 dB.
@@ -97,30 +129,9 @@ std::optional<MatchShape> MatchShapeFromImpulse(const std::vector<float>& ir,
   }
   if (!(energy > 0.0) || !std::isfinite(energy)) return std::nullopt;
   Fft(size).Forward(data);
-  const double bin_hz = sample_rate / size;
-  const int nyquist_bin = size / 2;
-  MatchShape shape{};
-  double last_db = 0.0;
-  for (int i = 0; i < kMatchBands; ++i) {
-    const double center = MatchBandHz(i);
-    if (center >= 0.5 * sample_rate) {
-      shape[i] = static_cast<float>(last_db);  // Held above Nyquist.
-      continue;
-    }
-    int lo = static_cast<int>(
-        std::ceil(center * std::exp2(-kHalfWindowOct) / bin_hz));
-    int hi = static_cast<int>(
-        std::floor(center * std::exp2(kHalfWindowOct) / bin_hz));
-    lo = std::clamp(lo, 1, nyquist_bin);
-    hi = std::clamp(hi, 1, nyquist_bin);
-    if (hi < lo) lo = hi = std::clamp(
-                     static_cast<int>(std::lround(center / bin_hz)), 1,
-                     nyquist_bin);
-    double power = 0.0;
-    for (int k = lo; k <= hi; ++k) power += std::norm(data[k]);
-    last_db = 10.0 * std::log10(std::max(power / (hi - lo + 1), kFloorPower));
-    shape[i] = static_cast<float>(last_db);
-  }
+  MatchShape shape = ShapeFromBins(
+      [&](int k) { return static_cast<double>(std::norm(data[k])); },
+      size / 2, sample_rate / size, sample_rate);
   Normalize(shape);
   return shape;
 }
@@ -153,7 +164,7 @@ std::vector<std::pair<double, double>> ParseMeasurementText(
 }
 
 std::optional<MatchCurve> LoadMatchFile(const std::filesystem::path& path,
-                                        bool invert, std::string* error) {
+                                        std::string* error) {
   std::string ext = path.extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
     return static_cast<char>(std::tolower(c));
@@ -193,14 +204,75 @@ std::optional<MatchCurve> LoadMatchFile(const std::filesystem::path& path,
     SetError(error, e.what());
     return std::nullopt;
   }
-  if (invert) {
-    for (float& v : *shape) v = -v;
-  }
   MatchCurve curve;
-  const std::string name =
-      path.stem().string() + (invert ? " (inverted)" : "");
-  SetMatchCurve(curve, name.c_str(), *shape);
+  SetMatchCurve(curve, path.stem().string().c_str(), *shape);
   return curve;
+}
+
+void InvertMatchCurve(MatchCurve& curve) {
+  MatchShape db = curve.db;
+  for (float& v : db) v = -v;
+  const std::string name(curve.name.data());
+  SetMatchCurve(curve, name.c_str(), db);
+  curve.inverted = !curve.inverted;
+}
+
+SpectrumAverage::SpectrumAverage()
+    : fft_(kFftSize),
+      window_(kFftSize),
+      buffer_(kFftSize),
+      work_(kFftSize),
+      power_(kFftSize / 2 + 1) {
+  for (int i = 0; i < kFftSize; ++i) {
+    window_[i] = static_cast<float>(
+        0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * i / kFftSize));
+  }
+}
+
+void SpectrumAverage::Clear() {
+  fill_ = 0;
+  frames_ = 0;
+  std::fill(power_.begin(), power_.end(), 0.0);
+}
+
+void SpectrumAverage::AddSamples(const float* samples, int count) {
+  constexpr int kHop = kFftSize / 2;
+  while (count > 0) {
+    const int n = std::min(count, kFftSize - fill_);
+    std::copy(samples, samples + n, buffer_.begin() + fill_);
+    fill_ += n;
+    samples += n;
+    count -= n;
+    if (fill_ < kFftSize) break;
+    double mean_square = 0.0;
+    for (float x : buffer_) mean_square += static_cast<double>(x) * x;
+    mean_square /= kFftSize;
+    if (mean_square >= kSilencePower && std::isfinite(mean_square)) {
+      for (int i = 0; i < kFftSize; ++i) work_[i] = buffer_[i] * window_[i];
+      fft_.Forward(work_);
+      for (size_t k = 0; k < power_.size(); ++k) power_[k] += std::norm(work_[k]);
+      ++frames_;
+    }
+    std::copy(buffer_.begin() + kHop, buffer_.end(), buffer_.begin());
+    fill_ = kFftSize - kHop;
+  }
+}
+
+std::optional<MatchShape> SpectrumAverage::Shape(double sample_rate) const {
+  if (frames_ == 0 || !(sample_rate > 0.0)) return std::nullopt;
+  MatchShape shape = ShapeFromBins([&](int k) { return power_[k]; },
+                                   kFftSize / 2, sample_rate / kFftSize,
+                                   sample_rate);
+  Normalize(shape);
+  return shape;
+}
+
+MatchShape MatchDifference(const MatchShape& reference,
+                           const MatchShape& source) {
+  MatchShape d{};
+  for (int i = 0; i < kMatchBands; ++i) d[i] = reference[i] - source[i];
+  Normalize(d);
+  return d;
 }
 
 }  // namespace eeq
