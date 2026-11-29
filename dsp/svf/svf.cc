@@ -219,11 +219,7 @@ SvfCoeffs DesignSvf(SvfShape shape, double freq_hz, double q, double gain_db,
 
 std::complex<double> SvfResponse(const SvfCoeffs& c, double freq_hz,
                                  double sample_rate) {
-  const double w =
-      std::tan(kPi * std::min(freq_hz, 0.4999 * sample_rate) / sample_rate);
-  const std::complex<double> p(0.0, w / c.g);
-  const std::complex<double> den = p * p + c.k * p + 1.0;
-  return c.m0 + (c.m1 * p + c.m2) / den;
+  return SvfResponseWarped(c, SvfWarp(freq_hz, sample_rate));
 }
 
 void SvfCell::Snap(const SvfCoeffs& c) {

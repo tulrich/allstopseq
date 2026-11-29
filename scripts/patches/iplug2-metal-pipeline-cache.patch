@@ -1,0 +1,57 @@
+diff --git a/Dependencies/IGraphics/MetalNanoVG/src/nanovg_mtl.m b/Dependencies/IGraphics/MetalNanoVG/src/nanovg_mtl.m
+index 8f74c8070..23fc371cc 100644
+--- a/Dependencies/IGraphics/MetalNanoVG/src/nanovg_mtl.m
++++ b/Dependencies/IGraphics/MetalNanoVG/src/nanovg_mtl.m
+@@ -183,6 +183,10 @@ @interface MNVGcontext : NSObject
+ @property (nonatomic, strong) id<MTLFunction> vertexFunction;
+ @property MTLPixelFormat piplelinePixelFormat;
+ @property (nonatomic, strong) id<MTLRenderPipelineState> pipelineState;
++// Pipeline states by pixel format and blend, so drawing alternately into
++// targets of different formats (e.g. a layer and the window) doesn't
++// rebuild them every time.
++@property (nonatomic, strong) NSMutableDictionary* pipelineCache;
+ @property (nonatomic, strong) id<MTLRenderPipelineState>
+     stencilOnlyPipelineState;
+ @property (nonatomic, strong) id<MTLSamplerState> pseudoSampler;
+@@ -1301,6 +1305,7 @@ - (void)renderDelete {
+   _vertexFunction = nil;
+   _pipelineState = nil;
+   _stencilOnlyPipelineState = nil;
++  _pipelineCache = nil;
+   _pseudoSampler = nil;
+   _pseudoTexture = nil;
+   _vertexDescriptor = nil;
+@@ -1783,6 +1788,23 @@ - (void)updateRenderPipelineStatesForBlend:(MNVGblend*)blend
+     return;
+   }
+ 
++  NSString* cacheKey = [NSString stringWithFormat:@"%lu/%lu/%lu/%lu/%lu",
++      (unsigned long)pixelFormat, (unsigned long)blend->srcRGB,
++      (unsigned long)blend->dstRGB, (unsigned long)blend->srcAlpha,
++      (unsigned long)blend->dstAlpha];
++  if (_pipelineCache == nil) _pipelineCache = [NSMutableDictionary new];
++  NSArray* cached = _pipelineCache[cacheKey];
++  if (cached != nil) {
++    _pipelineState = cached[0];
++    _stencilOnlyPipelineState = cached[1];
++    _blendFunc->srcRGB = blend->srcRGB;
++    _blendFunc->dstRGB = blend->dstRGB;
++    _blendFunc->srcAlpha = blend->srcAlpha;
++    _blendFunc->dstAlpha = blend->dstAlpha;
++    _piplelinePixelFormat = pixelFormat;
++    return;
++  }
++
+   MTLRenderPipelineDescriptor* pipelineStateDescriptor = \
+       [MTLRenderPipelineDescriptor new];
+ 
+@@ -1819,6 +1841,9 @@ - (void)updateRenderPipelineStatesForBlend:(MNVGblend*)blend
+   [self checkError:error withMessage:"init pipeline stencil only state"];
+ 
+   _piplelinePixelFormat = pixelFormat;
++  if (_pipelineState != nil && _stencilOnlyPipelineState != nil) {
++    _pipelineCache[cacheKey] = @[ _pipelineState, _stencilOnlyPipelineState ];
++  }
+ }
+ 
+ // Re-creates stencil texture whenever the specified size is bigger.

@@ -157,7 +157,12 @@ EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
 #endif
 }
 
-EverythingEq::~EverythingEq() = default;
+EverythingEq::~EverythingEq() {
+#if defined(APP_API)
+  test_stop_ = true;
+  if (test_thread_.joinable()) test_thread_.join();
+#endif
+}
 
 LiveBands EverythingEq::LiveBandState() const {
   LiveBands s{};
@@ -627,6 +632,29 @@ void EverythingEq::ApplyGainMatch() {
 }
 
 void EverythingEq::OnIdle() {
+#if defined(APP_API)
+  // EEQ_TEST_SIGNAL: for profiling the editor without an audio device, a
+  // thread plays the test signal through ProcessBlock in real time.
+  if (test_signal_ && scratch_[0].empty()) OnReset();  // No audio device.
+  if (test_signal_ && !test_thread_.joinable() && !scratch_[0].empty()) {
+    const int n = static_cast<int>(scratch_[0].size());
+    const double fs = GetSampleRate();
+    test_thread_ = std::thread([this, n, fs] {
+      std::vector<iplug::sample> buffers(6 * n);
+      iplug::sample* in[4] = {&buffers[0], &buffers[n], &buffers[2 * n],
+                              &buffers[3 * n]};
+      iplug::sample* out[2] = {&buffers[4 * n], &buffers[5 * n]};
+      auto next = std::chrono::steady_clock::now();
+      const auto period = std::chrono::duration<double>(n / fs);
+      while (!test_stop_) {
+        ProcessBlock(in, out, n);
+        next += std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            period);
+        std::this_thread::sleep_until(next);
+      }
+    });
+  }
+#endif
 #if IPLUG_EDITOR
   SyncUiState();
   ApplyGainMatch();
@@ -690,14 +718,20 @@ void EverythingEq::GetBusName(iplug::ERoute direction, int bus_index,
 
 void EverythingEq::UpdateConnections() {
   for (int i = 0; i < kMaxIn; ++i) {
-    const bool connected = IsChannelConnected(iplug::ERoute::kInput, i);
+    bool connected = IsChannelConnected(iplug::ERoute::kInput, i);
+#if defined(APP_API)
+    if (test_signal_) connected = i < 2;  // The test signal's stereo input.
+#endif
     if (connected != in_connected_[i]) {
       in_connected_[i] = connected;
       layout_changed_ = true;
     }
   }
   for (int i = 0; i < kMaxOut; ++i) {
-    const bool connected = IsChannelConnected(iplug::ERoute::kOutput, i);
+    bool connected = IsChannelConnected(iplug::ERoute::kOutput, i);
+#if defined(APP_API)
+    if (test_signal_) connected = true;
+#endif
     if (connected != out_connected_[i]) {
       out_connected_[i] = connected;
       layout_changed_ = true;
@@ -722,6 +756,21 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
                                 int num_frames) {
   ScopedNoDenormals no_denormals;  // Covers the metering as well as the engine.
   UpdateConnections();
+#if defined(APP_API)
+  // For profiling the editor while audio plays: EEQ_TEST_SIGNAL=1 replaces
+  // the input with noise pulsing at 1.5 Hz.
+  if (test_signal_) {
+    const int n_in = 2;
+    for (int i = 0; i < num_frames; ++i) {
+      test_seed_ = test_seed_ * 1664525u + 1013904223u;
+      test_lp_ += 0.2 * (test_seed_ / 4294967296.0 - 0.5 - test_lp_);
+      const double env =
+          0.5 + 0.5 * std::sin(2.0 * M_PI * 1.5 * test_phase_++ /
+                               GetSampleRate());
+      for (int c = 0; c < n_in; ++c) inputs[c][i] = 0.8 * env * env * test_lp_;
+    }
+  }
+#endif
 
   const bool running = GetTransportIsRunning();
   const bool started = running && !transport_was_running_;
@@ -909,7 +958,10 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     }
   }
 
-  const int num_out = NOutChansConnected();
+  int num_out = NOutChansConnected();
+#if defined(APP_API)
+  if (test_signal_) num_out = 2;
+#endif
   for (int c = 0; c < num_out; ++c) {
     for (int i = 0; i < num_frames; ++i) outputs[c][i] = out[c][i];
     AccumulatePeak(4 + c, outputs[c], num_frames);

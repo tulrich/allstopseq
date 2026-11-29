@@ -3,7 +3,9 @@
 
 #include <array>
 #include <atomic>
+#include <cstdlib>
 #include <memory>
+#include <thread>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -168,6 +170,14 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
   SpscRing<float, 32768> analyzer_sc_;
   SpscRing<DetectorFrame, 1024> detector_frames_;
   bool transport_was_running_ = false;
+#if defined(APP_API)
+  const bool test_signal_ = std::getenv("EEQ_TEST_SIGNAL") != nullptr;
+  std::thread test_thread_;
+  std::atomic<bool> test_stop_{false};
+  uint32_t test_seed_ = 1;  // EEQ_TEST_SIGNAL.
+  double test_lp_ = 0.0;
+  int64_t test_phase_ = 0;
+#endif
 
   // The preset the settings came from and the A/B comparison; written by
   // UnserializeState (any thread) and the UI.

@@ -264,9 +264,13 @@ std::complex<double> CrossoverResponse(const BandDesign& d, bool high, double f,
   if (high) {
     SvfCoeffs split_hp = d.cells[0];
     split_hp.m0 = 1.0, split_hp.m1 = -split_hp.k, split_hp.m2 = -1.0;
-    return SvfResponse(split_hp, f, fs) * SvfResponse(d.cells[2], f, fs);
+    const double w = SvfWarp(f, fs);
+    return MulComplex(SvfResponseWarped(split_hp, w),
+                      SvfResponseWarped(d.cells[2], w));
   }
-  return SvfResponse(d.cells[0], f, fs) * SvfResponse(d.cells[1], f, fs);
+  const double w = SvfWarp(f, fs);
+  return MulComplex(SvfResponseWarped(d.cells[0], w),
+                    SvfResponseWarped(d.cells[1], w));
 }
 
 }  // namespace
@@ -279,7 +283,10 @@ std::complex<double> BandResponse(const BandDesign& d, double f, double fs) {
       return CrossoverResponse(d, d.crossover_high, f, fs);
     case BandTopology::kSerial: {
       std::complex<double> h = d.post_gain;
-      for (int i = 0; i < d.num_cells; ++i) h *= SvfResponse(d.cells[i], f, fs);
+      const double w = SvfWarp(f, fs);
+      for (int i = 0; i < d.num_cells; ++i) {
+        h = MulComplex(h, SvfResponseWarped(d.cells[i], w));
+      }
       return h;
     }
     case BandTopology::kComb: {
@@ -349,7 +356,8 @@ std::complex<double> DetectorResponse(const DetectorDesign& d, double f,
                                       double fs) {
   if (d.num_cells == 0) return 1.0;
   std::complex<double> h = 0.0;
-  for (int i = 0; i < d.num_cells; ++i) h += SvfResponse(d.cells[i], f, fs);
+  const double w = SvfWarp(f, fs);
+  for (int i = 0; i < d.num_cells; ++i) h += SvfResponseWarped(d.cells[i], w);
   return h;
 }
 

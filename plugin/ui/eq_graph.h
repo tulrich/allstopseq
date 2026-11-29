@@ -59,7 +59,11 @@ class EqGraph final : public iplug::igraphics::IControl {
   EqGraph(const iplug::igraphics::IRECT& bounds, EditorModel& model)
       : IControl(bounds), model_(model) {}
 
-  void OnResize() override { freqs_.clear(); }
+  void OnResize() override {
+    freqs_.clear();
+    if (grid_layer_) grid_layer_->Invalidate();
+    curves_stale_ = true;
+  }
 
   enum class AnalyzerMode { kOff, kPre, kPost, kPreAndPost };
 
@@ -77,6 +81,10 @@ class EqGraph final : public iplug::igraphics::IControl {
   void SetSpectrum(AnalyzerMode mode, const std::vector<float>& pre,
                    const std::vector<float>& post,
                    const std::vector<float>& sc) {
+    if (mode == analyzer_mode_ && pre == spectrum_pre_ &&
+        post == spectrum_post_ && sc == spectrum_sc_) {
+      return;
+    }
     analyzer_mode_ = mode;
     spectrum_pre_ = pre;
     spectrum_post_ = post;
@@ -96,40 +104,47 @@ class EqGraph final : public iplug::igraphics::IControl {
     const LiveBands bands = model_.LiveBandState();
     const MatchCurves match = model_.Match();
     const int points = std::max(32, static_cast<int>(mRECT.W() / 2.f));
-    const bool changed = v != values_ || live != live_ ||
-                         bands != live_bands_ || !(match == match_) ||
-                         freqs_.size() != static_cast<size_t>(points) ||
-                         model_.SampleRate() != sample_rate_;
-    if (!changed) return;
-    values_ = v;
+    // The settings move the static curves (and redraw their layer); the
+    // live dynamics move only the live ones, when a band follows a group.
+    const bool settings_changed = v != values_ || !(match == match_) ||
+                                  freqs_.size() != static_cast<size_t>(points) ||
+                                  model_.SampleRate() != sample_rate_;
+    const bool live_changed = live != live_ || bands != live_bands_;
     live_ = live;
     live_bands_ = bands;
-    match_ = match;
-    sample_rate_ = model_.SampleRate();
-    if (freqs_.size() != static_cast<size_t>(points)) {
-      freqs_ = DisplayFrequencies(points, kMinHz, kMaxHz);
-    }
-    params_ = BuildEngineParams(values_, false);
-    params_.match = match_;
-    ComputeChainResponse(params_, GroupControls{}, sample_rate_, freqs_,
-                         static_);
-    any_dynamic_ = false;
-    group_active_.fill(false);
-    group_gain_db_.fill(0.f);
-    for (const BandParams& bp : params_.bands) {
-      if (bp.bypass) continue;
-      // A Vocoder moves with its source.
-      if (bp.type == BandType::kVocoder) any_dynamic_ = true;
-      for (int g = 0; g < kNumGroups; ++g) {
-        if (!SubscribesTo(bp, g)) continue;
-        any_dynamic_ = true;
-        group_active_[g] = true;
+    if (!settings_changed && !(live_changed && any_dynamic_)) return;
+    if (settings_changed) {
+      values_ = v;
+      match_ = match;
+      sample_rate_ = model_.SampleRate();
+      if (freqs_.size() != static_cast<size_t>(points)) {
+        freqs_ = DisplayFrequencies(points, kMinHz, kMaxHz);
       }
+      params_ = BuildEngineParams(values_, false);
+      params_.match = match_;
+      ComputeChainResponse(params_, GroupControls{}, sample_rate_, freqs_,
+                           static_);
+      any_dynamic_ = false;
+      group_active_.fill(false);
+      group_gain_db_.fill(0.f);
+      for (const BandParams& bp : params_.bands) {
+        if (bp.bypass) continue;
+        // A Vocoder moves with its source.
+        if (bp.type == BandType::kVocoder) any_dynamic_ = true;
+        for (int g = 0; g < kNumGroups; ++g) {
+          if (!SubscribesTo(bp, g)) continue;
+          any_dynamic_ = true;
+          group_active_[g] = true;
+        }
+      }
+      if (any_dynamic_) {
+        GroupControls full;
+        full.fill(1.0);
+        ComputeChainResponse(params_, full, sample_rate_, freqs_, ghost_);
+      }
+      curves_stale_ = true;
     }
     if (any_dynamic_) {
-      GroupControls full;
-      full.fill(1.0);
-      ComputeChainResponse(params_, full, sample_rate_, freqs_, ghost_);
       ComputeChainResponse(params_, live_, sample_rate_, freqs_, live_curves_,
                            &live_bands_);
       ComputeGroupGains();
@@ -140,30 +155,36 @@ class EqGraph final : public iplug::igraphics::IControl {
 
   void Draw(iplug::igraphics::IGraphics& g) override {
     namespace ig = iplug::igraphics;
-    g.FillRect(theme::kBackground, mRECT);
-    DrawGrid(g);
+    // Cached layers: the background and grid (redrawn on resize), and the
+    // curves that only the settings move (redrawn when they or the
+    // selection change).  The analyzer and the live curves draw between and
+    // over them every frame.
+    if (!g.CheckLayer(grid_layer_)) {
+      g.StartLayer(this, mRECT);
+      g.FillRect(theme::kBackground, mRECT);
+      DrawGrid(g);
+      grid_layer_ = g.EndLayer();
+    }
+    g.DrawLayer(grid_layer_);
     if (freqs_.empty()) return;  // Not refreshed yet.
     DrawSpectrum(g);
 
     const int selected = model_.SelectedBand();
-    DrawMatchTarget(g, selected);
-    for (int b = 0; b < kNumBands; ++b) {
-      const std::vector<float>& c = static_.band_db[b];
-      if (c.empty()) continue;
-      const bool bypassed = params_.bands[b].bypass;
-      const ig::IColor color = theme::BandColor(b);
-      if (b == selected && !bypassed) FillCurve(g, c, color.WithOpacity(0.18f));
-      StrokeCurve(g, c, color.WithOpacity(bypassed ? 0.2f : 0.55f),
-                  b == selected ? 1.5f : 1.f);
+    if (selected != curves_selected_) {
+      curves_selected_ = selected;
+      curves_stale_ = true;
     }
+    if (curves_stale_ || !g.CheckLayer(curves_layer_)) {
+      g.StartLayer(this, mRECT);
+      DrawStaticCurves(g, selected);
+      curves_layer_ = g.EndLayer();
+      curves_stale_ = false;
+    }
+    g.DrawLayer(curves_layer_);
     if (!static_.split_db.empty()) {
       DrawSplitCurves(g);
     } else if (any_dynamic_) {
-      StrokeCurve(g, ghost_.total_db, theme::kText.WithOpacity(0.25f), 1.f);
-      StrokeCurve(g, static_.total_db, theme::kText.WithOpacity(0.5f), 1.f);
       StrokeCurve(g, live_curves_.total_db, theme::kAccent, 2.f);
-    } else {
-      StrokeCurve(g, static_.total_db, theme::kText, 2.f);
     }
 
     DrawLiveMarkers(g);
@@ -1000,6 +1021,29 @@ class EqGraph final : public iplug::igraphics::IControl {
     g.DrawRect(theme::kBorder, mRECT);
   }
 
+  // The curves only the settings move: each band's (the selected one
+  // filled), a Match band's target, and the static and full-dynamics totals.
+  void DrawStaticCurves(iplug::igraphics::IGraphics& g, int selected) {
+    namespace ig = iplug::igraphics;
+    DrawMatchTarget(g, selected);
+    for (int b = 0; b < kNumBands; ++b) {
+      const std::vector<float>& c = static_.band_db[b];
+      if (c.empty()) continue;
+      const bool bypassed = params_.bands[b].bypass;
+      const ig::IColor color = theme::BandColor(b);
+      if (b == selected && !bypassed) FillCurve(g, c, color.WithOpacity(0.18f));
+      StrokeCurve(g, c, color.WithOpacity(bypassed ? 0.2f : 0.55f),
+                  b == selected ? 1.5f : 1.f);
+    }
+    if (!static_.split_db.empty()) return;  // Drawn live.
+    if (any_dynamic_) {
+      StrokeCurve(g, ghost_.total_db, theme::kText.WithOpacity(0.25f), 1.f);
+      StrokeCurve(g, static_.total_db, theme::kText.WithOpacity(0.5f), 1.f);
+    } else {
+      StrokeCurve(g, static_.total_db, theme::kText, 2.f);
+    }
+  }
+
   // The split output modes: the split side (bands 1-4) and the residual,
   // each dimmed when the output mode doesn't play it, with a key.
   void DrawSplitCurves(iplug::igraphics::IGraphics& g) {
@@ -1073,6 +1117,9 @@ class EqGraph final : public iplug::igraphics::IControl {
 
   EditorModel& model_;
   AnalyzerMode analyzer_mode_ = AnalyzerMode::kPreAndPost;
+  iplug::igraphics::ILayerPtr grid_layer_, curves_layer_;
+  bool curves_stale_ = true;
+  int curves_selected_ = -2;  // The selection curves_layer_ shows.
   std::vector<float> spectrum_pre_, spectrum_post_, spectrum_sc_;
   ParamValues values_{};
   GroupControls live_{};

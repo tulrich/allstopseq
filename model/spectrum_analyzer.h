@@ -46,6 +46,8 @@ class SpectrumAnalyzer {
   std::vector<std::complex<float>> work_;
   std::vector<float> bins_db_;
   std::vector<float> smoothed_;
+  int zero_run_ = 0;    // Trailing zero samples.
+  bool fresh_ = true;   // Samples arrived since the last Compute.
 };
 
 }  // namespace eeq

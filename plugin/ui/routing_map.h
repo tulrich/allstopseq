@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 #include "IControl.h"
@@ -14,6 +15,7 @@
 #include "model/param_table.h"
 #include "model/slot_mapping.h"
 #include "plugin/ui/band_ribbon.h"
+#include "plugin/ui/drawn_state.h"
 #include "plugin/ui/editor_model.h"
 #include "plugin/ui/theme.h"
 
@@ -68,7 +70,23 @@ class RoutingMap final : public iplug::igraphics::IControl {
   int hover_group() const { return hover_.group; }
 
   void Draw(iplug::igraphics::IGraphics& g) override;
-  bool IsDirty() override { return true; }  // Live D and gain.
+  // Follows the routing, the selection, hovering and each group's live D.
+  bool IsDirty() override {
+    std::array<int, kNumGroups> d{};
+    std::array<bool, kNumGroups> active{};
+    const GroupControls live = model_.LiveControls();
+    for (int g = 0; g < kNumGroups; ++g) {
+      d[g] = static_cast<int>(std::lround(std::clamp(live[g], 0.0, 1.0) * 256));
+      active[g] = cb_.group_active && cb_.group_active(g);
+    }
+    const bool changed = drawn_.Changed(
+        {model_.Values(), model_.SelectedBand(),
+         cb_.selected_group ? cb_.selected_group() : 0, d, active,
+         std::array<int, 5>{static_cast<int>(hover_.part), hover_.band,
+                            hover_.slot, hover_.group, hover_.source},
+         sc_connected_});
+    return changed || IControl::IsDirty();
+  }
 
   void OnMouseDown(float x, float y,
                    const iplug::igraphics::IMouseMod& mod) override;
@@ -171,6 +189,10 @@ class RoutingMap final : public iplug::igraphics::IControl {
   iplug::igraphics::IColor background_ = theme::kPanel;
   bool sc_connected_ = false;
   Hit hover_;
+  DrawnState<std::tuple<ParamValues, int, int, std::array<int, kNumGroups>,
+                        std::array<bool, kNumGroups>, std::array<int, 5>,
+                        bool>>
+      drawn_;
 };
 
 inline RoutingMap::Hit RoutingMap::HitTest(float x, float y) const {

@@ -73,7 +73,12 @@ class LevelMeter final : public iplug::igraphics::IControl {
       if (db > kRedDb) clipped_ = true;
       if (clipped_) latched_db_ = std::max(latched_db_, db);
     }
-    SetDirty(false);
+    // Redrawn only when what it shows moves.
+    const Shown shown = ShownState();
+    if (shown != shown_) {
+      shown_ = shown;
+      SetDirty(false);
+    }
   }
 
   void ResetClip() {
@@ -114,7 +119,6 @@ class LevelMeter final : public iplug::igraphics::IControl {
     }
 
     // Bars.
-    constexpr float kSegmentPitch = 3.f;
     constexpr float kSegmentGap = 1.f;
     constexpr float kBarGap = 2.f;
     const float bar_width =
@@ -124,13 +128,27 @@ class LevelMeter final : public iplug::igraphics::IControl {
       const ig::IRECT bar(x0, bars_rect_.T, x0 + bar_width, bars_rect_.B);
       g.FillRect(ig::IColor(255, 18, 18, 20), bar);
       if (!active_[ch]) continue;
-      for (float top = bars_rect_.B - kSegmentPitch; top >= bars_rect_.T - 0.5f;
-           top -= kSegmentPitch) {
-        const float segment_db = YToDb(top + 0.5f * kSegmentPitch);
-        const bool lit = segment_db <= level_db_[ch];
-        g.FillRect(
-            ZoneColor(segment_db).WithOpacity(lit ? 1.f : 0.12f),
-            ig::IRECT(bar.L, top, bar.R, top + kSegmentPitch - kSegmentGap));
+      // The segments as one path per zone and state: a few fills per bar
+      // rather than one per segment.
+      for (int zone = 0; zone < 3; ++zone) {
+        for (const bool lit : {false, true}) {
+          bool any = false;
+          g.PathClear();
+          for (float top = bars_rect_.B - kSegmentPitch;
+               top >= bars_rect_.T - 0.5f; top -= kSegmentPitch) {
+            const float segment_db = YToDb(top + 0.5f * kSegmentPitch);
+            if (Zone(segment_db) != zone ||
+                (segment_db <= level_db_[ch]) != lit) {
+              continue;
+            }
+            g.PathRect(
+                ig::IRECT(bar.L, top, bar.R, top + kSegmentPitch - kSegmentGap));
+            any = true;
+          }
+          if (any) {
+            g.PathFill(ZoneColor(kZoneDb[zone]).WithOpacity(lit ? 1.f : 0.12f));
+          }
+        }
       }
       if (hold_db_[ch] > kMinDb) {
         const float y = DbToY(std::min(hold_db_[ch], kMaxDb));
@@ -140,11 +158,7 @@ class LevelMeter final : public iplug::igraphics::IControl {
     }
 
     // Peak readout.
-    float shown_db = -200.f;
-    for (int ch = 0; ch < num_channels_; ++ch) {
-      if (active_[ch]) shown_db = std::max(shown_db, hold_db_[ch]);
-    }
-    if (clipped_) shown_db = latched_db_;
+    const float shown_db = ReadoutDb();
     g.FillRoundRect(
         clipped_ ? ig::IColor(255, 200, 30, 30) : ig::IColor(255, 30, 30, 34),
         readout_rect, 2.f);
@@ -160,6 +174,39 @@ class LevelMeter final : public iplug::igraphics::IControl {
   }
 
  private:
+  // What Draw shows, in its own resolution: each bar's lit segments and
+  // hold line (in pixels), the readout (0.1 dB) and the clip latch.
+  using Shown = std::array<int, 2 * kMaxChannels + 2>;
+  static constexpr float kSegmentPitch = 3.f;
+
+  float ReadoutDb() const {
+    float db = -200.f;
+    for (int ch = 0; ch < num_channels_; ++ch) {
+      if (active_[ch]) db = std::max(db, hold_db_[ch]);
+    }
+    return clipped_ ? latched_db_ : db;
+  }
+  Shown ShownState() const {
+    Shown s{};
+    for (int ch = 0; ch < num_channels_; ++ch) {
+      int lit = 0;  // As Draw lights them.
+      for (float top = bars_rect_.B - kSegmentPitch; top >= bars_rect_.T - 0.5f;
+           top -= kSegmentPitch) {
+        if (YToDb(top + 0.5f * kSegmentPitch) <= level_db_[ch]) ++lit;
+      }
+      s[2 * ch] = lit;
+      s[2 * ch + 1] =
+          hold_db_[ch] > kMinDb ? static_cast<int>(std::lround(
+                                      DbToY(std::min(hold_db_[ch], kMaxDb))))
+                                : -1;
+    }
+    const float readout = ReadoutDb();
+    s[2 * kMaxChannels] =
+        readout <= -100.f ? -100000 : static_cast<int>(std::lround(readout * 10));
+    s[2 * kMaxChannels + 1] = clipped_;
+    return s;
+  }
+
   float DbToY(float db) const {
     const float u =
         (std::clamp(db, kMinDb, kMaxDb) - kMinDb) / (kMaxDb - kMinDb);
@@ -168,6 +215,11 @@ class LevelMeter final : public iplug::igraphics::IControl {
   float YToDb(float y) const {
     return kMinDb + (bars_rect_.B - y) / bars_rect_.H() * (kMaxDb - kMinDb);
   }
+
+  // 0 green, 1 yellow, 2 red; kZoneDb is a level in each.
+  static int Zone(float db) { return db > kRedDb ? 2 : db > kYellowDb ? 1 : 0; }
+  static constexpr float kZoneDb[3] = {kYellowDb - 1.f, kRedDb - 1.f,
+                                       kRedDb + 1.f};
 
   static iplug::igraphics::IColor ZoneColor(float db) {
     if (db > kRedDb) return iplug::igraphics::IColor(255, 235, 50, 45);
@@ -183,6 +235,7 @@ class LevelMeter final : public iplug::igraphics::IControl {
   std::array<bool, kMaxChannels> active_{};
   bool clipped_ = false;
   float latched_db_ = -200.f;
+  Shown shown_{};
   iplug::igraphics::IRECT bars_rect_;
   std::chrono::steady_clock::time_point last_update_{};
 };

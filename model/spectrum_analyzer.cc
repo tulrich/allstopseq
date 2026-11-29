@@ -61,26 +61,37 @@ void SpectrumAnalyzer::AddSamples(const float* samples, int count) {
   for (int i = 0; i < count; ++i) {
     history_[write_pos_] = samples[i];
     if (++write_pos_ == n) write_pos_ = 0;
+    zero_run_ = samples[i] == 0.f ? zero_run_ + 1 : 0;
   }
+  if (count > 0) fresh_ = true;
 }
 
 void SpectrumAnalyzer::Clear() {
   std::fill(history_.begin(), history_.end(), 0.f);
   smoothed_.clear();
+  zero_run_ = static_cast<int>(history_.size());
+  fresh_ = true;
 }
 
 void SpectrumAnalyzer::Compute(const std::vector<double>& freqs,
                                double sample_rate, double tilt_db_per_octave,
                                double dt_seconds, std::vector<float>& out_db) {
   const int n = fft_.size();
-  for (int i = 0; i < n; ++i) {
-    work_[i] = {history_[(write_pos_ + i) % n] * window_[i], 0.f};
+  // The bins change only with new audio, and a window of silence is the
+  // floor.
+  if (zero_run_ >= n) {
+    std::fill(bins_db_.begin(), bins_db_.end(), kFloorDb);
+  } else if (fresh_) {
+    for (int i = 0; i < n; ++i) {
+      work_[i] = {history_[(write_pos_ + i) % n] * window_[i], 0.f};
+    }
+    fft_.Forward(work_);
+    for (int k = 0; k <= n / 2; ++k) {
+      const float mag = std::abs(work_[k]) * window_gain_;
+      bins_db_[k] = std::max(kFloorDb, 20.f * std::log10(mag + 1e-12f));
+    }
   }
-  fft_.Forward(work_);
-  for (int k = 0; k <= n / 2; ++k) {
-    const float mag = std::abs(work_[k]) * window_gain_;
-    bins_db_[k] = std::max(kFloorDb, 20.f * std::log10(mag + 1e-12f));
-  }
+  fresh_ = false;
 
   // Each display point takes the loudest bin between its neighbors'
   // geometric midpoints (or the nearest bin where points are denser).

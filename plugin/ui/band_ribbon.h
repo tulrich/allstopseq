@@ -7,12 +7,14 @@
 #include <complex>
 #include <functional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "IControl.h"
 #include "model/response_curves.h"
 #include "model/slot_mapping.h"
+#include "plugin/ui/drawn_state.h"
 #include "plugin/ui/editor_model.h"
 #include "plugin/ui/theme.h"
 
@@ -175,7 +177,12 @@ class BandRibbon final : public iplug::igraphics::IControl {
     model_.SetValueGesture(id, chosen / ParamTable()[id].max);
   }
 
-  bool IsDirty() override { return true; }  // Cheap; follows param changes.
+  // Follows parameter changes and the selection.
+  bool IsDirty() override {
+    const bool changed = drawn_.Changed({model_.Values(), model_.SelectedBand(),
+                                         extra_, hover_power_, show_power_});
+    return changed || IControl::IsDirty();
+  }
 
  private:
   static constexpr int kIconPoints = 72;
@@ -390,6 +397,9 @@ class BandRibbon final : public iplug::igraphics::IControl {
   std::array<bool, kNumBands> extra_{};
   iplug::igraphics::IPopupMenu menu_;
   iplug::igraphics::IPopupMenu context_menu_;
+  DrawnState<std::tuple<ParamValues, int, std::array<bool, kNumBands>, int,
+                        bool>>
+      drawn_;
   int menu_band_ = -1;
   bool show_power_ = true;
   int hover_power_ = -1;

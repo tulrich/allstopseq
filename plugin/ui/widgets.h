@@ -6,11 +6,13 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "Controls/ICornerResizerControl.h"
 #include "IControl.h"
+#include "plugin/ui/drawn_state.h"
 #include "plugin/ui/editor_model.h"
 #include "plugin/ui/theme.h"
 
@@ -409,11 +411,18 @@ class GroupHeader final : public iplug::igraphics::IControl {
     g.DrawText(theme::Text(theme::kValue, theme::kTextDim), summary.c_str(),
                r.GetReducedFromRight(48.f));
   }
-  bool IsDirty() override { return true; }  // Live D.
+  // Follows the group's live D (in whole percent) and its settings.
+  bool IsDirty() override {
+    const bool changed = drawn_.Changed(
+        {model_.Values(), group_,
+         static_cast<int>(model_.LiveControls()[group_] * 100.0 + 0.5)});
+    return changed || IControl::IsDirty();
+  }
 
  private:
   EditorModel& model_;
   const int& group_;
+  DrawnState<std::tuple<ParamValues, int, int>> drawn_;
 };
 
 // The compact tier's drawer handle: each group's shape and live D, and
@@ -459,12 +468,23 @@ class DrawerTab final : public iplug::igraphics::IControl {
   void OnMouseDown(float, float, const iplug::igraphics::IMouseMod&) override {
     if (on_click_) on_click_();
   }
-  bool IsDirty() override { return true; }  // Live D.
+  // Follows each group's live D (to the bar's pixels) and use.
+  bool IsDirty() override {
+    std::array<int, kNumGroups> shown{};
+    const GroupControls d = model_.LiveControls();
+    for (int i = 0; i < kNumGroups; ++i) {
+      shown[i] = static_cast<int>(std::lround(std::clamp(d[i], 0.0, 1.0) * 18.0));
+      if (group_active_ && group_active_(i)) shown[i] += 1000;
+    }
+    const bool changed = drawn_.Changed({shown, mMouseIsOver});
+    return changed || IControl::IsDirty();
+  }
 
  private:
   EditorModel& model_;
   std::function<bool(int)> group_active_;
   std::function<void()> on_click_;
+  DrawnState<std::tuple<std::array<int, kNumGroups>, bool>> drawn_;
 };
 
 // The window's resize grip: diagonal ridges in the bottom-right corner.

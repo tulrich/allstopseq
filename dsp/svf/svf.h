@@ -1,6 +1,8 @@
 #ifndef EVERYTHINGEQ_DSP_SVF_SVF_H_
 #define EVERYTHINGEQ_DSP_SVF_SVF_H_
 
+#include <algorithm>
+#include <cmath>
 #include <complex>
 
 namespace eeq {
@@ -53,6 +55,28 @@ SvfCoeffs MakeSvf(double freq_hz, double k, double m0, double m1, double m2,
 // Exact complex frequency response of a cell at freq_hz.
 std::complex<double> SvfResponse(const SvfCoeffs& c, double freq_hz,
                                  double sample_rate);
+
+// The same in two steps, for many cells at one frequency: the prewarped
+// frequency, then each cell's response there (in real arithmetic, which is
+// much faster than std::complex division).
+inline double SvfWarp(double freq_hz, double sample_rate) {
+  return std::tan(3.14159265358979323846 *
+                  std::min(freq_hz, 0.4999 * sample_rate) / sample_rate);
+}
+inline std::complex<double> SvfResponseWarped(const SvfCoeffs& c, double w) {
+  // m0 + (m1 p + m2) / (p^2 + k p + 1) at p = i w / g.
+  const double y = w / c.g;
+  const double dr = 1.0 - y * y, di = c.k * y;
+  const double nr = c.m2, ni = c.m1 * y;
+  const double inv = 1.0 / (dr * dr + di * di);
+  return {c.m0 + (nr * dr + ni * di) * inv, (ni * dr - nr * di) * inv};
+}
+// a * b without std::complex's checks for infinities.
+inline std::complex<double> MulComplex(std::complex<double> a,
+                                       std::complex<double> b) {
+  return {a.real() * b.real() - a.imag() * b.imag(),
+          a.real() * b.imag() + a.imag() * b.real()};
+}
 
 // Convert a filter Q into bandwidth in octaves and back (RBJ convention).
 double QToOctaves(double q);

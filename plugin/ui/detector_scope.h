@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "IControl.h"
@@ -13,6 +14,7 @@
 #include "dsp/dynamics/spectral_envelope.h"
 #include "dsp/dynamics/tracker.h"
 #include "model/slot_mapping.h"
+#include "plugin/ui/drawn_state.h"
 #include "plugin/ui/editor_model.h"
 #include "plugin/ui/eq_graph.h"
 #include "plugin/ui/theme.h"
@@ -47,14 +49,23 @@ class DetectorHistory {
     }
     pending_samples_ += frame.samples;
     if (pending_samples_ >= kColumnSeconds * sample_rate) {
+      const int prev = head_;
       head_ = (head_ + 1) % kColumns;
       for (int g = 0; g < kNumGroups; ++g) {
         columns_[g][head_] = pending_[g];
         pending_[g].valid = false;
+        // Scrolling a window of identical columns changes nothing seen.
+        same_run_[g] = Same(columns_[g][head_], columns_[g][prev])
+                           ? std::min(same_run_[g] + 1, kColumns)
+                           : 0;
+        if (same_run_[g] < kColumns) ++version_[g];
       }
       pending_samples_ = 0;
     }
   }
+
+  // Bumped whenever group g's visible history changes.
+  unsigned version(int g) const { return version_[g]; }
 
   // Column i of group g, oldest (0) to newest (kColumns - 1).
   const Column& at(int g, int i) const {
@@ -62,7 +73,17 @@ class DetectorHistory {
   }
 
  private:
+  static bool Same(const Column& a, const Column& b) {
+    constexpr float kEps = 1e-4f;
+    return a.valid == b.valid &&
+           std::abs(a.trigger_min - b.trigger_min) < kEps &&
+           std::abs(a.trigger_max - b.trigger_max) < kEps &&
+           std::abs(a.control - b.control) < kEps;
+  }
+
   std::array<std::array<Column, kColumns>, kNumGroups> columns_{};
+  std::array<int, kNumGroups> same_run_{};
+  std::array<unsigned, kNumGroups> version_{};
   std::array<Column, kNumGroups> pending_{};
   int pending_samples_ = 0;
   int head_ = 0;
@@ -94,7 +115,16 @@ class DetectorScope final : public iplug::igraphics::IControl {
         "band's trigger: lit where they cross the threshold.");
   }
 
-  bool IsDirty() override { return true; }  // Scrolls continuously.
+  // While it scrolls, or when what it shows changes.
+  bool IsDirty() override {
+    const EditorModel::Tracked t = model_.LiveTracking()[group_];
+    const bool changed = drawn_.Changed(
+        {model_.Values(), group_, history_.version(group_),
+         graph_.group_active(group_),
+         std::lround(graph_.group_gain_db(group_) * 10.f), t.value, t.voiced,
+         model_.LiveSpectra()[group_]});
+    return changed || IControl::IsDirty();
+  }
 
   void Draw(iplug::igraphics::IGraphics& g) override {
     namespace ig = iplug::igraphics;
@@ -132,8 +162,20 @@ class DetectorScope final : public iplug::igraphics::IControl {
     }
     if (spectral) DrawBands(g, s, full.GetFromRight(full.W() * kBarsShare));
 
-    // Trigger trace: one vertical range per column.
+    // Trigger trace: one vertical range per column, then the line along
+    // their tops, each stroked as one path.
     const float col_w = trig.W() / DetectorHistory::kColumns;
+    g.PathClear();
+    for (int i = 0; i < DetectorHistory::kColumns; ++i) {
+      const DetectorHistory::Column& c = history_.at(group_, i);
+      if (!c.valid) continue;
+      const float x = trig.L + (i + 0.5f) * col_w;
+      const float y0 = DbToY(c.trigger_max, s, trig);
+      const float y1 = DbToY(c.trigger_min, s, trig);
+      g.PathMoveTo(x, y0);
+      g.PathLineTo(x, std::max(y1, y0 + 1));
+    }
+    g.PathStroke(theme::kText.WithOpacity(0.35f), 1.f);
     g.PathClear();
     bool started = false;
     for (int i = 0; i < DetectorHistory::kColumns; ++i) {
@@ -141,9 +183,6 @@ class DetectorScope final : public iplug::igraphics::IControl {
       if (!c.valid) continue;
       const float x = trig.L + (i + 0.5f) * col_w;
       const float y0 = DbToY(c.trigger_max, s, trig);
-      const float y1 = DbToY(c.trigger_min, s, trig);
-      g.DrawLine(theme::kText.WithOpacity(0.35f), x, y0, x,
-                 std::max(y1, y0 + 1));
       if (!started) {
         g.PathMoveTo(x, y0);
         started = true;
@@ -160,13 +199,17 @@ class DetectorScope final : public iplug::igraphics::IControl {
     const ig::IColor d_color = active ? theme::kAccent.WithOpacity(0.75f)
                                       : theme::kTextDim.WithOpacity(0.35f);
     g.FillRect(theme::kPanel, dstrip);
+    g.PathClear();
+    bool any_d = false;
     for (int i = 0; i < DetectorHistory::kColumns; ++i) {
       const DetectorHistory::Column& c = history_.at(group_, i);
       if (!c.valid || c.control <= 0.001f) continue;
       const float x = dstrip.L + i * col_w;
-      g.FillRect(d_color, ig::IRECT(x, dstrip.B - c.control * dstrip.H(),
-                                    x + col_w + 0.5f, dstrip.B));
+      g.PathRect(ig::IRECT(x, dstrip.B - c.control * dstrip.H(),
+                           x + col_w + 0.5f, dstrip.B));
+      any_d = true;
     }
+    if (any_d) g.PathFill(d_color);
 
     // Labels (D itself is in the group header).
     char buf[64];
@@ -319,6 +362,9 @@ class DetectorScope final : public iplug::igraphics::IControl {
   const DetectorHistory& history_;
   const EqGraph& graph_;
   const int& group_;
+  DrawnState<std::tuple<ParamValues, int, unsigned, bool, long, float, bool,
+                        SpectralLevels>>
+      drawn_;
   int drag_id_ = -1;
   double drag_weight_ = 1.0;
   double drag_plain_ = 0.0;  // The dragged value, unsnapped.
