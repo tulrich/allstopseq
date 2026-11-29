@@ -89,6 +89,14 @@ if(APPLE)
       VERBATIM)
     add_dependencies(${PROJECT_NAME}-auv3-embed ${PROJECT_NAME}-app
       ${PROJECT_NAME}AUv3-appex ${PROJECT_NAME}AU-framework)
+    # The extension finds the framework in the app's Contents/Frameworks,
+    # four levels up from its executable (iPlug2's rpath stops two levels
+    # up, inside the .appex).  No build-tree rpath: with one, the extension
+    # loaded the unsealed framework in build-auv3/out, which fails to launch
+    # out of process (Logic: "Failed to load audio unit").
+    set_target_properties(${PROJECT_NAME}AUv3-appex PROPERTIES
+      BUILD_WITH_INSTALL_RPATH ON
+      INSTALL_RPATH "@executable_path/../../../../Frameworks")
   endif()
 
   set(_plugins "au|EverythingEQ.component|Components"
