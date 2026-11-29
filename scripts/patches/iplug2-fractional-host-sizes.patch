@@ -1,0 +1,37 @@
+diff --git a/IPlug/AUv3/IPlugAUAudioUnit.mm b/IPlug/AUv3/IPlugAUAudioUnit.mm
+index f0fd8fcc4..1b29361ac 100644
+--- a/IPlug/AUv3/IPlugAUAudioUnit.mm
++++ b/IPlug/AUv3/IPlugAUAudioUnit.mm
+@@ -852,8 +866,12 @@ - (NSInteger) height
+ 
+ - (void) hostResized:(CGSize) newSize
+ {
++  // Round up, so the UI covers the whole view: hosts give fractional sizes
++  // (Logic's View percentages), and truncating left the bottom row of the
++  // view undrawn.  The slack absorbs float error in whole-point sizes.
+   if (mPlug->GetHostResizeEnabled())
+-    mPlug->OnParentWindowResize(newSize.width, newSize.height);
++    mPlug->OnParentWindowResize(static_cast<int>(std::ceil(newSize.width - 0.01)),
++                                static_cast<int>(std::ceil(newSize.height - 0.01)));
+ }
+ 
+ - (bool) sendMidiData:(int64_t) sampleTime : (NSInteger) length : (const uint8_t*) midiBytes
+diff --git a/IGraphics/Drawing/IGraphicsNanoVG.cpp b/IGraphics/Drawing/IGraphicsNanoVG.cpp
+index 53c45bac1..605380cfd 100644
+--- a/IGraphics/Drawing/IGraphicsNanoVG.cpp
++++ b/IGraphics/Drawing/IGraphicsNanoVG.cpp
+@@ -521,8 +521,13 @@ void IGraphicsNanoVG::EndFrame()
+ {
+   nvgEndFrame(mVG); // end main frame buffer update
+   nvgBindFramebuffer(nullptr);
++#ifdef IGRAPHICS_METAL
++  // The drawable can be a fraction of a pixel larger than the UI: clear it,
++  // or the undrawn edge shows whatever the drawable held.
++  mnvgClearWithColor(mVG, nvgRGBAf(0, 0, 0, 0));
++#endif
+   nvgBeginFrame(mVG, WindowWidth(), WindowHeight(), GetScreenScale());
+-  
++
+   NVGpaint img = nvgImagePattern(mVG, 0, 0, WindowWidth(), WindowHeight(), 0, mMainFrameBuffer->image, 1.0f);
+ 
+   nvgSave(mVG);
