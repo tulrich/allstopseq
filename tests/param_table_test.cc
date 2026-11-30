@@ -141,7 +141,7 @@ TEST_CASE("Host values survive engine params and back", "[params]") {
 
 TEST_CASE("Factory presets parse and are representable", "[params]") {
   const std::vector<Preset>& presets = FactoryPresets();
-  REQUIRE(presets.size() == 33);
+  REQUIRE(presets.size() == 34);
   REQUIRE(presets[0].name == "Init");
   REQUIRE(presets[0].category.empty());
   REQUIRE(NearlyEqual(presets[0].params,

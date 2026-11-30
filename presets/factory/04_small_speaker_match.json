@@ -2,7 +2,7 @@
   "format": "everythingeq-preset",
   "version": 1,
   "name": "Small Speaker (Match)",
-  "category": "EQ",
+  "category": "Speaker Correction",
   "params": {
     "bands": [
       {},
