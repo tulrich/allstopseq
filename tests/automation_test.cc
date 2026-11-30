@@ -13,6 +13,7 @@
 
 #include "dsp/svf/svf.h"
 #include "model/param_table.h"
+#include "model/presets.h"
 #include "model/slot_mapping.h"
 #include "tests/test_util.h"
 
@@ -177,6 +178,43 @@ TEST_CASE("Switching enum parameters stays finite and bounded",
     CAPTURE(s.name);
     REQUIRE(AllFinite(y));
     REQUIRE(MaxAbs(y) < 20.0);
+  }
+}
+
+// Hosts (Logic among them) re-send parameter values during playback, and
+// the plugin rebuilds the engine parameters on each.  Reapplying the same
+// parameters must leave the output untouched: no restarted smoothing, no
+// filter reset, no click.
+TEST_CASE("Reapplying unchanged parameters doesn't change the output",
+          "[automation]") {
+  constexpr double kFs = 48000.0;
+  constexpr int kBlock = 64;
+  // Noise with a slow swell, so the dynamics groups move.
+  Stereo x = Noise(static_cast<size_t>(kFs), 0.5, 11);
+  Stereo sc = Noise(x.size(), 0.5, 12);
+  for (size_t i = 0; i < x.size(); ++i) {
+    const float env =
+        static_cast<float>(0.55 + 0.45 * std::sin(2.0 * kPi * 3.0 * i / kFs));
+    x.l[i] *= env, x.r[i] *= env, sc.l[i] *= 1.f - env, sc.r[i] *= 1.f - env;
+  }
+  for (const Preset& preset : FactoryPresets()) {
+    INFO(preset.name);
+    Engine once, again;
+    for (Engine* e : {&once, &again}) {
+      e->SetParams(preset.params);
+      e->Prepare(kFs);
+    }
+    const Stereo a = Run(once, x, &sc, kBlock);
+    Stereo b(x.size());
+    for (size_t pos = 0; pos < x.size(); pos += kBlock) {
+      again.SetParams(preset.params);
+      const int n = static_cast<int>(std::min<size_t>(kBlock, x.size() - pos));
+      const float* ip[2] = {x.l.data() + pos, x.r.data() + pos};
+      const float* sp[2] = {sc.l.data() + pos, sc.r.data() + pos};
+      float* op[2] = {b.l.data() + pos, b.r.data() + pos};
+      again.Process(ip, sp, op, n);
+    }
+    REQUIRE(MaxAbsDiff(a, b) == 0.0);
   }
 }
 
