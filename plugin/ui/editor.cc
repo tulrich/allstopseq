@@ -447,10 +447,6 @@ void Editor::BuildPanel() {
       "hard hits. In between blends the two.");
   add(1, GroupField::kRmsWindow, "RMS Win",
       "Time constant of the slow average used by transient detection.");
-  add(2, GroupField::kInput, "Input",
-      "What the detector listens to: the dry input, only the frequency "
-      "regions of this group's bands (Band-Sum), or the external sidechain. "
-      "Also: click a source line crossing in the routing map.");
   add(2, GroupField::kDetect, "Detect",
       "Level: D follows the trigger (compressor-like). Vowel: D follows the "
       "sung vowel of the detector input (D = Morph / 4; a Vowel band at OO "
@@ -467,7 +463,6 @@ void Editor::BuildPanel() {
   add(2, GroupField::kScFilter, "SC Filter",
       "Optional filter on the detector input.");
   add(2, GroupField::kScHz, "SC Hz", "Sidechain filter frequency.");
-  add(2, GroupField::kScQ, "SC Q", "Sidechain filter Q (BP, LP, HP).");
   add(2, GroupField::kScListen, "SC LISTEN",
       "Listen to the filtered detector input.", kToggle);
 }
@@ -1058,9 +1053,6 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
         break;
       case GroupField::kScHz:
         enabled = has_sc_hz;
-        break;
-      case GroupField::kScQ:
-        enabled = has_sc_hz && sc_filter != ScFilter::kTilt;
         break;
       default:
         break;

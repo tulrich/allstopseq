@@ -149,7 +149,6 @@ group1.input
 group1.detect
 group1.sc_filter
 group1.sc_hz
-group1.sc_q
 group1.link
 group1.sc_listen
 group1.hysteresis_db
@@ -168,7 +167,6 @@ group2.input
 group2.detect
 group2.sc_filter
 group2.sc_hz
-group2.sc_q
 group2.link
 group2.sc_listen
 group2.hysteresis_db
@@ -187,7 +185,6 @@ group3.input
 group3.detect
 group3.sc_filter
 group3.sc_hz
-group3.sc_q
 group3.link
 group3.sc_listen
 group3.hysteresis_db
@@ -206,7 +203,6 @@ group4.input
 group4.detect
 group4.sc_filter
 group4.sc_hz
-group4.sc_q
 group4.link
 group4.sc_listen
 group4.hysteresis_db

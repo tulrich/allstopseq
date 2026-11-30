@@ -46,7 +46,7 @@ void DynamicsGroup::ResetOver() {
 void DynamicsGroup::DesignScFilter(bool snap_now) {
   BandDesign d;
   const double hz = std::clamp(p_.sc_hz, kMinFreq, kMaxFreq);
-  const double q = std::clamp(p_.sc_q, kMinQ, kMaxQ);
+  const double q = 0.70710678118654752440;  // Butterworth; no resonance.
   switch (p_.sc_filter) {
     case ScFilter::kOff:
       break;

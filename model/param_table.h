@@ -53,14 +53,13 @@ enum class GroupField {
   kDetect,
   kScFilter,
   kScHz,
-  kScQ,
   kLink,
   kScListen,
   kHysteresis,
   kRatio,
   kSpan,
 };
-inline constexpr int kNumGroupFields = 19;
+inline constexpr int kNumGroupFields = 18;
 
 enum class GlobalField {
   kOutputMode,

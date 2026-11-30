@@ -55,7 +55,7 @@ ParamValues RandomValues(std::mt19937& rng) {
 TEST_CASE("Parameter IDs and keys are stable", "[params]") {
   const std::vector<ParamSpec>& table = ParamTable();
   REQUIRE(table.size() == static_cast<size_t>(kNumParams));
-  REQUIRE(kNumParams == 218);
+  REQUIRE(kNumParams == 214);
   // IDs are a host-visible contract: compare against the checked-in list.
   std::ifstream golden(EEQ_SOURCE_DIR "/tests/golden/param_keys.txt");
   REQUIRE(golden);

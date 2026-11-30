@@ -144,7 +144,6 @@ void ApplyEngineParamsJson(const json& j, EngineParams& p) {
       ReadEnum(g, "scFilter", kScFilters, gp.sc_filter);
       ReadEnum(g, "mode", kModes, gp.mode);
       Read(g, "scHz", gp.sc_hz);
-      Read(g, "scQ", gp.sc_q);
       Read(g, "scListen", gp.sc_listen);
       Read(g, "rmsWindowMs", gp.rms_window_ms);
       Read(g, "alpha", gp.alpha);
@@ -262,7 +261,6 @@ json EngineParamsToJson(const EngineParams& p) {
     WriteEnum(j, "scFilter", kScFilters, gp.sc_filter, d.sc_filter);
     WriteEnum(j, "mode", kModes, gp.mode, d.mode);
     Write(j, "scHz", gp.sc_hz, d.sc_hz);
-    Write(j, "scQ", gp.sc_q, d.sc_q);
     Write(j, "scListen", gp.sc_listen, d.sc_listen);
     Write(j, "rmsWindowMs", gp.rms_window_ms, d.rms_window_ms);
     Write(j, "alpha", gp.alpha, d.alpha);

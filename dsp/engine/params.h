@@ -132,7 +132,6 @@ struct GroupParams {
   DetectorInput input = DetectorInput::kInternalDry;
   ScFilter sc_filter = ScFilter::kOff;
   double sc_hz = 1000.0;
-  double sc_q = 0.70710678118654752440;
   bool sc_listen = false;
   double rms_window_ms = 15.0;
   double alpha = 0.0;

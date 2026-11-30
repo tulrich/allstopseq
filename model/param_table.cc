@@ -208,8 +208,6 @@ std::vector<ParamSpec> MakeTable() {
              {"Off", "BP", "LP", "HP", "Tilt", "K-Weight"});
     at(GroupField::kScHz) = Continuous(k + "sc_hz", n + "SC Hz", g, 20.0,
                                        20000.0, 1000.0, "Hz", true, 1.0);
-    at(GroupField::kScQ) = Continuous(k + "sc_q", n + "SC Q", g, 0.1, 40.0,
-                                      0.70710678118654752440, "", true, 0.01);
     at(GroupField::kLink) = Continuous(k + "link", n + "Link", g, 0.0, 100.0,
                                        100.0, "%", false, 1.0);
     at(GroupField::kScListen) =
@@ -353,7 +351,6 @@ EngineParams BuildEngineParams(const ParamValues& v, bool mono_output) {
     gp.detect = static_cast<DetectMode>(Int(at(GroupField::kDetect)));
     gp.sc_filter = static_cast<ScFilter>(Int(at(GroupField::kScFilter)));
     gp.sc_hz = at(GroupField::kScHz);
-    gp.sc_q = at(GroupField::kScQ);
     gp.sc_listen = at(GroupField::kScListen) >= 0.5;
     gp.rms_window_ms = at(GroupField::kRmsWindow);
     gp.alpha = at(GroupField::kAlpha);
@@ -422,7 +419,6 @@ ParamValues ValuesFromEngineParams(const EngineParams& p) {
     set(GroupField::kDetect, static_cast<int>(gp.detect));
     set(GroupField::kScFilter, static_cast<int>(gp.sc_filter));
     set(GroupField::kScHz, gp.sc_hz);
-    set(GroupField::kScQ, gp.sc_q);
     set(GroupField::kScListen, gp.sc_listen);
     set(GroupField::kRmsWindow, gp.rms_window_ms);
     set(GroupField::kAlpha, gp.alpha);
