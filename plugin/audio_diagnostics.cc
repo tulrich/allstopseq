@@ -100,35 +100,31 @@ void AudioDiagnostics::EndBlock(const float* const in[2],
     w.max_rebuild_ms = std::max(w.max_rebuild_ms, rebuild_ns * 1e-6);
   }
   if (num_frames > 0) {
-    float in_peak = 0.f, out_peak = 0.f, max_step = 0.f;
     for (int c = 0; c < 2; ++c) {
+      float in_peak = 0.f, out_peak = 0.f, max_step = 0.f;
+      const float* y = out[c];
       for (int i = 0; i < num_frames; ++i) {
         in_peak = std::max(in_peak, std::fabs(in[c][i]));
-        const float y = out[c][i];
-        if (!std::isfinite(y)) {
+        if (!std::isfinite(y[i])) {
           ++w.nonfinite;
           continue;
         }
-        out_peak = std::max(out_peak, std::fabs(y));
+        out_peak = std::max(out_peak, std::fabs(y[i]));
+        if (i > 0) max_step = std::max(max_step, std::fabs(y[i] - y[i - 1]));
       }
-    }
-    // Steps within the block, on the left channel.
-    const float* y = out[0];
-    for (int i = 1; i < num_frames; ++i) {
-      max_step = std::max(max_step, std::fabs(y[i] - y[i - 1]));
-    }
-    if (have_last_ && std::isfinite(y[0])) {
-      const float boundary = std::fabs(y[0] - last_out_);
-      if (boundary > 0.02f && boundary > 3.f * max_step) {
-        ++w.boundary_clicks;
-        w.max_boundary_step = std::max(w.max_boundary_step, boundary);
+      if (have_last_ && std::isfinite(y[0])) {
+        const float boundary = std::fabs(y[0] - last_out_[c]);
+        if (boundary > 0.02f && boundary > 3.f * max_step) {
+          ++w.boundary_clicks;
+          w.max_boundary_step = std::max(w.max_boundary_step, boundary);
+        }
       }
+      last_out_[c] = std::isfinite(y[num_frames - 1]) ? y[num_frames - 1] : 0.f;
+      if (out_peak == 0.f && in_peak > 1e-4f) ++w.silent_blocks[c];
+      w.in_peak[c] = std::max(w.in_peak[c], in_peak);
+      w.out_peak[c] = std::max(w.out_peak[c], out_peak);
     }
-    last_out_ = std::isfinite(y[num_frames - 1]) ? y[num_frames - 1] : 0.f;
     have_last_ = true;
-    if (out_peak == 0.f && in_peak > 1e-4f) ++w.silent_blocks;
-    w.in_peak = std::max(w.in_peak, in_peak);
-    w.out_peak = std::max(w.out_peak, out_peak);
   }
   if (w.sample_rate > 0.0 && w.frames >= kWindowSeconds * w.sample_rate) {
     Flush();
@@ -215,10 +211,12 @@ void AudioDiagnostics::Run() {
                       r.boundary_clicks, r.max_boundary_step);
         problems += buf;
       }
-      if (r.silent_blocks > 0) {
-        std::snprintf(buf, sizeof(buf), " silent-output x%d",
-                      r.silent_blocks);
-        problems += buf;
+      for (int ch = 0; ch < 2; ++ch) {
+        if (r.silent_blocks[ch] > 0) {
+          std::snprintf(buf, sizeof(buf), " silent-output-%c x%d",
+                        ch == 0 ? 'L' : 'R', r.silent_blocks[ch]);
+          problems += buf;
+        }
       }
       if (r.nonfinite > 0) {
         std::snprintf(buf, sizeof(buf), " nan/inf x%d", r.nonfinite);
@@ -256,8 +254,10 @@ void AudioDiagnostics::Run() {
         sum.max_gap_ratio = std::max(sum.max_gap_ratio, r.max_gap_ratio);
         sum.rebuilds += r.rebuilds;
         sum.max_rebuild_ms = std::max(sum.max_rebuild_ms, r.max_rebuild_ms);
-        sum.in_peak = std::max(sum.in_peak, r.in_peak);
-        sum.out_peak = std::max(sum.out_peak, r.out_peak);
+        for (int ch = 0; ch < 2; ++ch) {
+          sum.in_peak[ch] = std::max(sum.in_peak[ch], r.in_peak[ch]);
+          sum.out_peak[ch] = std::max(sum.out_peak[ch], r.out_peak[ch]);
+        }
         sum.layout = r.layout;
       }
       if (++summed == kRecordsPerLine) {
@@ -265,11 +265,12 @@ void AudioDiagnostics::Run() {
         std::snprintf(
             buf, sizeof(buf),
             "%.0fHz blocks %d n %d-%d load avg %.1f%% max %.1f%% gap max "
-            "%.1fms (%.1fx) rebuilds %d in %.1f out %.1f dBFS",
+            "%.1fms (%.1fx) rebuilds %d in %.1f %.1f out %.1f %.1f dBFS",
             sum.sample_rate, sum.blocks, sum.min_frames, sum.max_frames,
             100.0 * sum.load_sum / std::max(audio_s, 1e-9),
             100.0 * sum.max_load, sum.max_gap_ms, sum.max_gap_ratio,
-            sum.rebuilds, Dbfs(sum.in_peak), Dbfs(sum.out_peak));
+            sum.rebuilds, Dbfs(sum.in_peak[0]), Dbfs(sum.in_peak[1]),
+            Dbfs(sum.out_peak[0]), Dbfs(sum.out_peak[1]));
         Write(Stamp(sum.start_ns) + " #" + std::to_string(instance_) + " " +
               buf + " " + LayoutText(sum.layout));
         summed = 0;

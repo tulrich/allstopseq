@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -215,6 +216,57 @@ TEST_CASE("Reapplying unchanged parameters doesn't change the output",
       again.Process(ip, sp, op, n);
     }
     REQUIRE(MaxAbsDiff(a, b) == 0.0);
+  }
+}
+
+
+// Dragging a low shelf around (host values every 1024-sample block, as Logic
+// sends a non-live track) must keep both channels' output alive.
+TEST_CASE("Dragging a low shelf keeps both channels", "[automation]") {
+  constexpr double fs = 44100.0;
+  constexpr int block = 1024;
+  // The same signal in both channels (a mono source on a stereo track), so
+  // any difference between them is the engine's.
+  Stereo x = Noise(static_cast<size_t>(fs * 6), 0.25, 21);
+  x.r = x.l;
+  for (const int layout : {0, 1}) {
+    ParamValues v = layout == 0 ? DefaultParamValues() : BaseValues();
+    const int band = layout == 0 ? 1 : 4;  // A low shelf in each.
+    Engine engine;
+    engine.SetParams(BuildEngineParams(v, false));
+    engine.Prepare(fs);
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    Stereo y(x.size());
+    int worst_block = -1;
+    double worst = 0.0;
+    double min_level = 0.0;
+    for (int pos = 0; pos + block <= static_cast<int>(x.size()); pos += block) {
+      for (BandField f : {BandField::kX, BandField::kY, BandField::kZ}) {
+        double& p = v[BandParamId(band, f)];
+        p = u(rng) < 0.2 ? u(rng) : std::clamp(p + (u(rng) - 0.5) * 0.1, 0.0, 1.0);
+      }
+      engine.SetParams(BuildEngineParams(v, false));
+      const float* in[2] = {x.l.data() + pos, x.r.data() + pos};
+      float* out[2] = {y.l.data() + pos, y.r.data() + pos};
+      engine.Process(in, nullptr, out, block);
+      if (pos < 4 * block) continue;
+      double e[2] = {0, 0}, ei[2] = {0, 0};
+      for (int i = pos; i < pos + block; ++i) {
+        e[0] += double(y.l[i]) * y.l[i], e[1] += double(y.r[i]) * y.r[i];
+        ei[0] += double(x.l[i]) * x.l[i], ei[1] += double(x.r[i]) * x.r[i];
+      }
+      // Each channel's level relative to its input, and L against R.
+      const double l = 10 * std::log10(e[0] / ei[0] + 1e-30);
+      const double r = 10 * std::log10(e[1] / ei[1] + 1e-30);
+      if (std::abs(l - r) > worst) worst = std::abs(l - r), worst_block = pos / block;
+      min_level = std::min({min_level, l, r});
+    }
+    CAPTURE(layout, worst_block, worst, min_level);
+    REQUIRE(worst < 1.0);
+    // No dropout: a band cuts at most 30 dB, even with the shelf dragged up
+    // to where it covers the whole spectrum.
+    REQUIRE(min_level > -36.0);
   }
 }
 

@@ -71,13 +71,14 @@ class AudioDiagnostics {
     double max_gap_ratio = 0.0;   // Gap / the previous block's duration.
     int rebuilds = 0;
     double max_rebuild_ms = 0.0;
-    float in_peak = 0.f, out_peak = 0.f;
+    float in_peak[2] = {0.f, 0.f}, out_peak[2] = {0.f, 0.f};  // L, R.
     // Steps between the last sample of a block and the first of the next
     // that are much larger than any step inside the block: the mark of a
     // dropout or a discontinuity at a block boundary.
     int boundary_clicks = 0;
     float max_boundary_step = 0.f;
-    int silent_blocks = 0;  // Output all zero while the input isn't.
+    // Blocks with a channel's output all zero while its input isn't.
+    int silent_blocks[2] = {0, 0};
     int nonfinite = 0;      // NaN or Inf output samples.
     int oversized = 0, unprepared = 0;
     int layout = -1, layout_changes = 0;
@@ -96,7 +97,7 @@ class AudioDiagnostics {
   int64_t block_start_ns_ = 0;
   int64_t last_start_ns_ = 0;
   double last_duration_s_ = 0.0;
-  float last_out_ = 0.f;
+  float last_out_[2] = {0.f, 0.f};
   bool have_last_ = false;
   int layout_ = -1;
   SpscRing<Record, 64> records_;

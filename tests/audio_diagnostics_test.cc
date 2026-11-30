@@ -34,6 +34,9 @@ TEST_CASE("Audio diagnostics log dropouts and summaries", "[diagnostics]") {
         std::fill(ol.begin(), ol.end(), 0.f);
         std::fill(orr.begin(), orr.end(), 0.f);
       }
+      if (b == blocks / 2 + 20) {  // The right channel alone drops out.
+        std::fill(orr.begin(), orr.end(), 0.f);
+      }
       const float* out[2] = {ol.data(), orr.data()};
       diag.BeginBlock(kN, kFs);
       diag.SetLayout(0x33);
@@ -47,7 +50,14 @@ TEST_CASE("Audio diagnostics log dropouts and summaries", "[diagnostics]") {
   INFO(log);
   REQUIRE(log.find("opened") != std::string::npos);
   REQUIRE(log.find("latency 0 samples") != std::string::npos);
-  REQUIRE(log.find("silent-output x1") != std::string::npos);
+  auto count = [&](const std::string& s) {
+    int n = 0;
+    for (size_t p = log.find(s); p != std::string::npos; p = log.find(s, p + 1))
+      ++n;
+    return n;
+  };
+  REQUIRE(count("silent-output-L x1") == 1);
+  REQUIRE(count("silent-output-R x1") == 2);
   REQUIRE(log.find("boundary-click") != std::string::npos);
   REQUIRE(log.find("48000Hz blocks") != std::string::npos);
   REQUIRE(log.find("in LR sc -- out LR") != std::string::npos);
