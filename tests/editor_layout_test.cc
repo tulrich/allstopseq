@@ -10,7 +10,7 @@ namespace {
 std::vector<Rect> Shown(const EditorLayout& L) {
   std::vector<Rect> r = {L.graph};
   if (L.show_top) r.insert(r.end(), {L.ribbon, L.preset});
-  if (L.show_meters) r.insert(r.end(), {L.in_meter, L.out_meter, L.fader});
+  if (L.show_meters) r.insert(r.end(), {L.in_meter, L.out_meter});
   if (L.show_strip) {
     r.insert(r.end(), {L.strip.shape, L.strip.cards[0], L.strip.cards[1]});
   }
@@ -90,7 +90,7 @@ TEST_CASE("Tiers drop features as the window shrinks", "[layout]") {
   REQUIRE(compact.drawer_tab.r < compact.in_meter.l);
   const EditorLayout minimum = ComputeEditorLayout(360, 220, false);
   REQUIRE(!minimum.show_top);
-  REQUIRE(minimum.show_meters);  // Never lose the meters and fader.
+  REQUIRE(minimum.show_meters);  // Never lose the meters.
   REQUIRE(minimum.graph.w() > 260.f);
 }
 

@@ -19,7 +19,7 @@ class BandRibbon;
 class CardPanel;
 class DrawerTab;
 class EqGraph;
-class Fader;
+class GainHandle;
 class GroupHeader;
 class LevelMeter;
 class MiniLabel;
@@ -147,7 +147,7 @@ class Editor {
   LevelMeter* input_meter_ = nullptr;
   LevelMeter* sidechain_meter_ = nullptr;
   LevelMeter* output_meter_ = nullptr;
-  Fader* fader_ = nullptr;
+  GainHandle* gain_handle_ = nullptr;
   iplug::igraphics::ITextControl* now_readout_ = nullptr;
   MiniLabel* mini_label_ = nullptr;
 

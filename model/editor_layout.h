@@ -28,14 +28,14 @@ struct Rect {
 // What the window shows, from largest to smallest.  A window is in the
 // smaller of its width and height tiers.
 enum class LayoutTier {
-  kMinimum,  // The EQ graph, meters and fader.
+  kMinimum,  // The EQ graph and meters.
   kSmall,    // Plus the band ribbon and preset name.
   kCompact,  // Plus the band strip; dynamics in a drawer.
   kFull,     // Everything, with the dynamics panel docked at the right.
 };
 
-inline constexpr int kDefaultEditorWidth = 1000;
-inline constexpr int kDefaultEditorHeight = 580;
+inline constexpr int kDefaultEditorWidth = 900;
+inline constexpr int kDefaultEditorHeight = 522;
 inline constexpr int kMinEditorWidth = 360;
 inline constexpr int kMinEditorHeight = 220;
 inline constexpr int kMaxEditorWidth = 2000;
@@ -64,7 +64,7 @@ struct EditorLayout {
 
   Rect graph;
   bool show_meters = false;
-  Rect in_meter, out_meter, fader;
+  Rect in_meter, out_meter;
 
   bool show_strip = false;
   StripLayout strip;

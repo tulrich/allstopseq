@@ -17,7 +17,7 @@
 #include "plugin/ui/band_ribbon.h"
 #include "plugin/ui/choice_field.h"
 #include "plugin/ui/eq_graph.h"
-#include "plugin/ui/fader.h"
+#include "plugin/ui/gain_handle.h"
 #include "plugin/ui/level_meter.h"
 #include "plugin/ui/param_field.h"
 #include "plugin/ui/preset_bar.h"
@@ -129,12 +129,13 @@ void Editor::BuildGraphArea() {
   graphics_.AttachControl(input_meter_);
   output_meter_ = new LevelMeter(ig::IRECT(), "Out", 2);
   graphics_.AttachControl(output_meter_);
-  fader_ =
-      new Fader(ig::IRECT(), GlobalParamId(GlobalField::kOutputGain), "Gain");
-  fader_->SetTooltip(
-      "Output Gain. Drag (Shift = fine); double-click or Option-click for "
-      "0 dB.");
-  graphics_.AttachControl(fader_);
+  // Over the graph's right edge, so it's attached after the graph.
+  gain_handle_ = new GainHandle(
+      ig::IRECT(), GlobalParamId(GlobalField::kOutputGain), EqGraph::kRangeDb);
+  gain_handle_->SetTooltip(
+      "Output Gain. Drag up or down (Shift = fine); double-click or "
+      "Option-click for 0 dB.");
+  graphics_.AttachControl(gain_handle_);
   // The selected band's live dynamic offset, over the graph's corner.
   now_readout_ = new ig::ITextControl(
       ig::IRECT(), "",
@@ -483,7 +484,9 @@ void Editor::Layout() {
   Place(graph_, true, ToIRECT(L.graph));
   Place(input_meter_, L.show_meters, ToIRECT(L.in_meter));
   Place(output_meter_, L.show_meters, ToIRECT(L.out_meter));
-  Place(fader_, L.show_meters, ToIRECT(L.fader));
+  Place(gain_handle_, true,
+        ToIRECT(L.graph).GetFromRight(
+            std::min(GainHandle::kWidth, L.graph.w())));
   const bool graph_only_tiers =
       L.tier == LayoutTier::kSmall || L.tier == LayoutTier::kMinimum;
   Place(now_readout_, !graph_only_tiers,

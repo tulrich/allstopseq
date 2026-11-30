@@ -51,15 +51,14 @@ StripLayout ComputeStrip(const Rect& r, bool full) {
   return s;
 }
 
-// The input meter left of the graph, the output meter and fader right of it,
-// in every tier.  Returns what's left for the graph.
+// The input meter left of the graph and the output meter right of it, in
+// every tier (the Output Gain handle is on the graph's right edge).  Returns
+// what's left for the graph.
 Rect PlaceMeters(Rect area, bool full, EditorLayout& L) {
   L.show_meters = true;
   const float meter_w = full ? 28.f : 22.f;
-  const float fader_w = full ? 24.f : 20.f;
   L.in_meter = {area.l, area.t, area.l + meter_w, area.b};
-  L.fader = {area.r - fader_w, area.t, area.r, area.b};
-  L.out_meter = {L.fader.l - kGap - meter_w, area.t, L.fader.l - kGap, area.b};
+  L.out_meter = {area.r - meter_w, area.t, area.r, area.b};
   area.l = L.in_meter.r + kGap;
   area.r = L.out_meter.l - kGap;
   return area;
@@ -90,7 +89,7 @@ EditorLayout ComputeEditorLayout(float width, float height, bool drawer_open) {
 
   if (L.tier == LayoutTier::kMinimum) {
     L.graph = PlaceMeters({kGap, kGap, width - kGap, height - kGap}, false, L);
-    L.fader.b -= kGripClearance;
+    L.out_meter.b -= kGripClearance;
     return L;
   }
 
@@ -139,7 +138,7 @@ EditorLayout ComputeEditorLayout(float width, float height, bool drawer_open) {
     graph_b = strip.t - kPad;
   }
   L.graph = PlaceMeters({eq.l, eq.t, eq.r, graph_b}, full, L);
-  if (tier < 2) L.fader.b -= kGripClearance;  // It reaches the window corner.
+  if (tier < 2) L.out_meter.b -= kGripClearance;  // It reaches the window corner.
   // The ribbon spans the graph, so each band's cell sits over its curve's
   // part of the window (beside the preset name when they'd collide).
   L.ribbon = {std::max(L.graph.l, L.preset.r + kPad), kPad, L.graph.r,
