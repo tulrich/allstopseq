@@ -221,7 +221,9 @@ class EqGraph final : public iplug::igraphics::IControl {
 
   void OnMouseDown(float x, float y,
                    const iplug::igraphics::IMouseMod& mod) override {
-    drag_edge_ = HitEdge(x, y);
+    const Pick pick = PickAt(x, y);
+    last_down_ = Click{x, y, pick};
+    drag_edge_ = pick.kind == Pick::kEdge ? pick.index : -1;
     if (drag_edge_ >= 0) {
       drag_band_ = model_.SelectedBand();
       const std::array<double, 2> edges = ShelfEdges(drag_band_);
@@ -230,7 +232,7 @@ class EqGraph final : public iplug::igraphics::IControl {
       for (int id : DragParams(drag_band_)) model_.BeginEdit(id);
       return;
     }
-    drag_dyn_ = HitDynHandle(x, y);
+    drag_dyn_ = pick.kind == Pick::kDyn ? pick.index : -1;
     if (drag_dyn_ >= 0 && mod.A && HandleGroup(drag_dyn_) >= 0) {
       // Option on a Dyn handle: the group's Threshold (Rise at Alpha >= 0.5)
       // up and down, and its Attack sideways.
@@ -249,7 +251,9 @@ class EqGraph final : public iplug::igraphics::IControl {
       ShowReadout(GroupDragText(), x, y, true);
       return;
     }
-    drag_band_ = drag_dyn_ >= 0 ? model_.SelectedBand() : HitNode(x, y);
+    drag_band_ = drag_dyn_ >= 0                ? model_.SelectedBand()
+                 : pick.kind == Pick::kNode ? pick.index
+                                            : -1;
     if (drag_band_ < 0) return;
     model_.SelectBand(drag_band_);
     // Drag relative to the node's own position, so it doesn't jump.
@@ -277,6 +281,7 @@ class EqGraph final : public iplug::igraphics::IControl {
   void OnMouseDrag(float x, float y, float dx, float dy,
                    const iplug::igraphics::IMouseMod& mod) override {
     const float gear = mod.S ? 0.1f : 1.f;
+    if (dx != 0.f || dy != 0.f) last_down_.reset();  // A drag, not a click.
     if (drag_group_id_ >= 0) {
       // On the graph's dB scale, up raises it; the parameter moves by T_eff's
       // move over its weight, accumulated unsnapped.
@@ -884,6 +889,60 @@ class EqGraph final : public iplug::igraphics::IControl {
     return -1;
   }
 
+  // What a click grabs: one of the selected band's Shelf edges or Dyn
+  // handles, or a band's node.
+  struct Pick {
+    enum Kind { kNone, kEdge, kDyn, kNode };
+    Kind kind = kNone;
+    int index = -1;  // Edge side, Dyn slot, or band.
+    bool operator==(const Pick& o) const {
+      return kind == o.kind && index == o.index;
+    }
+  };
+  struct Click {
+    float x, y;
+    Pick pick;
+  };
+
+  // The edge, then the Dyn handles, then the selected band's node, then the
+  // topmost node.  Clicking again on the same spot without dragging takes
+  // the next target under the pointer, so stacked nodes can all be reached;
+  // that order is fixed (edges, handles, then nodes from the topmost), or
+  // selecting each band in turn would bounce between two of them.
+  Pick PickAt(float x, float y) const {
+    if (!RepeatClick(x, y)) {
+      if (const int e = HitEdge(x, y); e >= 0) return {Pick::kEdge, e};
+      if (const int d = HitDynHandle(x, y); d >= 0) return {Pick::kDyn, d};
+      const int b = HitNode(x, y);
+      return b >= 0 ? Pick{Pick::kNode, b} : Pick{};
+    }
+    std::vector<Pick> all;
+    for (int side = 0; side < 2; ++side) {
+      if (HitEdge(x, y) == side) all.push_back({Pick::kEdge, side});
+    }
+    for (int dyn = 0; dyn < 2; ++dyn) {
+      const auto h = DynHandlePosition(model_.SelectedBand(), dyn);
+      if (h && std::hypot(h->pos.x - x, h->pos.y - y) <=
+                   (h->ring ? kNodeRadius : kTabRadius) + 3.f) {
+        all.push_back({Pick::kDyn, dyn});
+      }
+    }
+    for (int b = kNumBands - 1; b >= 0; --b) {
+      const auto p = ShownNodePosition(b);
+      if (p && std::hypot(p->x - x, p->y - y) <= kNodeRadius + 3.f) {
+        all.push_back({Pick::kNode, b});
+      }
+    }
+    if (all.empty()) return {};
+    const auto it = std::find(all.begin(), all.end(), last_down_->pick);
+    return it == all.end() || it + 1 == all.end() ? all.front() : *(it + 1);
+  }
+  // A click where the last one was, with no drag since.
+  bool RepeatClick(float x, float y) const {
+    return last_down_ && last_down_->pick.kind != Pick::kNone &&
+           std::hypot(last_down_->x - x, last_down_->y - y) <= 4.f;
+  }
+
   // Where the band's node sits: its static settings with Global Scale
   // applied, so the node stays on the drawn curve.
   std::optional<iplug::igraphics::IVec2> NodePosition(int band) const {
@@ -1135,6 +1194,7 @@ class EqGraph final : public iplug::igraphics::IControl {
   std::array<double, kNumBands> live_marker_hz_{};  // 0: no marker.
   int drag_band_ = -1;
   int drag_edge_ = -1;  // Band Shelf edge being dragged: 0 = low, 1 = high.
+  std::optional<Click> last_down_;  // The last click, until a drag.
   int drag_dyn_ = -1;   // Dyn Range being dragged: 0 = A, 1 = B.
   bool drag_dyn_off_ = false;  // Its assignment is off (not yet moved).
   double drag_range_ = 0.0;    // Its physical value.
