@@ -5,7 +5,7 @@
   "category": "Speaker Correction",
   "params": {
     "global": {
-      "outputGainDb": -4.5
+      "outputGainDb": 0.7
     },
     "bands": [
       {},
