@@ -116,8 +116,8 @@ struct PanelLayout {
 inline constexpr int kNumMapGroups = 4;
 inline constexpr float kMapTopHeight = 21.f;
 inline constexpr float kMapBottomHeight = 28.f;
-inline constexpr float kMapMinRow = 22.f;
-inline constexpr float kMapMaxRow = 36.f;
+inline constexpr float kMapMinRow = 18.f;
+inline constexpr float kMapMaxRow = 20.f;
 float MapHeight(float row);
 
 PanelLayout ComputePanelLayout(const Rect& panel,

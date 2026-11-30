@@ -376,11 +376,18 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     const float a = active ? 1.f : 0.55f;
     g.FillRoundRect(gi == sel_group ? theme::kPanelRaised : theme::kPanel, head,
                     3.f);
+    // Live D fills the head from the left, behind the name.
+    const float dw = static_cast<float>(std::clamp(d[gi], 0.0, 1.0)) * head.W();
+    if (dw > 0.5f) {
+      g.FillRoundRect((active ? theme::kAccent : theme::kTextDim)
+                          .WithOpacity(active ? 0.3f : 0.15f),
+                      head.GetFromLeft(dw), 3.f);
+    }
     g.DrawRoundRect(gi == sel_group ? theme::kAccent
                     : lit           ? theme::kText
                                     : theme::kBorder,
                     head, 3.f);
-    const float ty = std::min(head.T + 9.f, head.MH() - 2.f);
+    const float ty = head.MH();
     theme::FillGroupGlyph(g, gi, head.L + 8.f, ty, 3.5f,
                           theme::kText.WithOpacity(a));
     const std::string name = "G" + std::to_string(gi + 1);
@@ -400,16 +407,13 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
                  kDetect[detect],
                  ig::IRECT(head.L + 30.f, ty - 7.f, head.R - 5.f, ty + 7.f));
     }
-    const ig::IRECT bar(head.L + 5.f, head.B - 6.f, head.R - 5.f, head.B - 4.f);
-    g.FillRect(theme::kPanelRaised, bar);
-    g.FillRect(active ? theme::kAccent : theme::kTextDim.WithOpacity(0.5f),
-               bar.GetFromLeft(
-                   static_cast<float>(std::clamp(d[gi], 0.0, 1.0) * bar.W())));
+    // The applied gain, from the middle along the bottom edge.
     if (active && cb_.group_gain_db) {
       const float u = std::clamp(cb_.group_gain_db(gi) / 24.f, -1.f, 1.f);
-      const float mid = bar.MW(), gx = mid + u * 0.5f * bar.W();
-      g.FillRect(theme::kGain, ig::IRECT(std::min(mid, gx), bar.B + 0.5f,
-                                         std::max(mid, gx), bar.B + 2.f));
+      const float l = head.L + 4.f, r = head.R - 4.f;
+      const float mid = 0.5f * (l + r), gx = mid + u * 0.5f * (r - l);
+      g.FillRect(theme::kGain, ig::IRECT(std::min(mid, gx), head.B - 2.5f,
+                                         std::max(mid, gx), head.B - 1.f));
     }
   }
 
