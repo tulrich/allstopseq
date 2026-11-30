@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,9 @@ class ParamField final : public iplug::igraphics::IControl {
   // one detent per wheel notch and a few pixels per detent when dragged
   // (0: the default speeds).
   void SetDetents(int count) { detents_ = count; }
+  // Called when the user starts working the control (click, double-click,
+  // scroll), before the value changes.
+  void SetOnTouch(std::function<void()> f) { on_touch_ = std::move(f); }
 
   // Accent color of the dial arc and selected segment.
   void SetColor(const iplug::igraphics::IColor& color) {
@@ -160,6 +164,7 @@ class ParamField final : public iplug::igraphics::IControl {
                    const iplug::igraphics::IMouseMod& mod) override {
     const iplug::IParam* p = GetParam();
     if (!p) return;
+    if (on_touch_) on_touch_();
     if (mod.A) {
       SetValueToDefault(GetValIdxForPos(x, y));
       SetDirty(true);
@@ -216,6 +221,7 @@ class ParamField final : public iplug::igraphics::IControl {
   void OnMouseDblClick(float x, float y,
                        const iplug::igraphics::IMouseMod& mod) override {
     const iplug::IParam* p = GetParam();
+    if (on_touch_) on_touch_();
     if (p && !HasMenu() &&
         (style_ == Style::kField || style_ == Style::kDial)) {
       PromptUserInput(EntryRect());
@@ -235,11 +241,13 @@ class ParamField final : public iplug::igraphics::IControl {
   void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& mod,
                     float d) override {
     if (!IsContinuous()) return;
+    if (on_touch_) on_touch_();
     const double step = detents_ > 0 ? 1.0 / detents_ : mod.S ? 0.001 : 0.01;
     Nudge(d * step);
   }
 
  private:
+  std::function<void()> on_touch_;
   iplug::igraphics::IRECT EntryRect() const {
     return style_ == Style::kDial ? mRECT.GetFromBottom(18.f)
                                   : mRECT.GetReducedFromLeft(label_width_);

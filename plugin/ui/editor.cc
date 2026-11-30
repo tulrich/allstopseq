@@ -276,6 +276,11 @@ void Editor::BuildStrip() {
             "= none, 100% = full).");
       }
     }
+    // Working a card shows its group in the dynamics panel.
+    for (ParamField* f : {c.group, c.target_menu, c.range_dial, c.range_field,
+                          c.makeup, c.makeup_dial}) {
+      if (f) f->SetOnTouch([this, slot] { OnCardTouched(slot); });
+    }
     c.disconnect = new TextButton(
         ig::IRECT(), "\xc3\x97",
         [this, a] {
@@ -845,8 +850,16 @@ void Editor::SelectGroup(int group) {
   UpdateDynamicsPanel(model_.Values());
 }
 
+void Editor::OnCardTouched(int slot) {
+  touched_card_ = slot;
+  const int band = std::max(0, model_.SelectedBand());
+  SelectGroup(Int(model_.Values()[BandParamId(
+      band, slot == 0 ? BandField::kDynGroup : BandField::kDynBGroup)]));
+}
+
 void Editor::OnBandSelected(int band) {
   if (band < 0) return;
+  touched_card_ = -1;
   const ParamValues v = model_.Values();
   SelectGroup(Int(v[BandParamId(band, BandField::kDynGroup)]));
   UpdateBandEditor(v);
@@ -912,10 +925,15 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
   const SlotMapping range_b_mapping = DynRangeMapping(target_b);
   const double range_b = SlotToPhysical(
       range_b_mapping, v[BandParamId(band, BandField::kDynBRange)]);
-  // Follow the selected band's group when it is reassigned.
+  // Follow the selected band's group when it is reassigned: Dyn A's, or
+  // Dyn B's after its card was worked.
   if (group != shown_band_group_) {
     shown_band_group_ = group;
-    SelectGroup(group);
+    if (touched_card_ != 1) SelectGroup(group);
+  }
+  if (group_b != shown_band_group_b_) {
+    shown_band_group_b_ = group_b;
+    if (touched_card_ == 1) SelectGroup(group_b);
   }
   const ig::IColor color = theme::BandColor(band);
   for (const BandFieldControl& f : band_fields_) {

@@ -64,6 +64,8 @@ class Editor {
   void SelectGroup(int group);
   // Called by the model when the selected band changes.
   void OnBandSelected(int band);
+  // A Dyn card (0 = A, 1 = B) is being worked: select its group.
+  void OnCardTouched(int slot);
 
  private:
   // A Dyn A / Dyn B assignment card under the graph.
@@ -132,6 +134,8 @@ class Editor {
   int selected_group_ = 0;
   int bound_band_ = -1;
   int shown_band_group_ = -1;
+  int shown_band_group_b_ = -1;
+  int touched_card_ = -1;  // The Dyn card last worked (0 = A, 1 = B).
   int bound_group_ = -1;
   bool sc_connected_ = false;
 

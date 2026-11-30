@@ -33,9 +33,11 @@ StripLayout ComputeStrip(const Rect& r, bool full) {
   s.compact = !full;
   const float card_w =
       full ? std::clamp((r.w() - 330.f) / 2.f, 132.f, 196.f) : 132.f;
-  s.cards[1] = {r.r - card_w, r.t, r.r, r.b};
-  s.cards[0] = {s.cards[1].l - kPad - card_w, r.t, s.cards[1].l - kPad, r.b};
-  s.shape = {r.l, r.t, s.cards[0].l - kPad, r.b};
+  // The Dyn cards at the left, beside the dynamics panel (signal flows left
+  // to right: the group feeds the band), then the band's own controls.
+  s.cards[0] = {r.l, r.t, r.l + card_w, r.b};
+  s.cards[1] = {s.cards[0].r + kPad, r.t, s.cards[0].r + kPad + card_w, r.b};
+  s.shape = {s.cards[1].r + kPad, r.t, r.r, r.b};
   const Rect inner = {s.shape.l + kPad, s.shape.t + kPad, s.shape.r - kPad,
                       s.shape.b - kPad};
   // The dials keep room for their values; the info column gives way.

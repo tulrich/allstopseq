@@ -43,8 +43,8 @@ inline constexpr int kMaxEditorHeight = 1300;
 
 LayoutTier TierFor(float width, float height);
 
-// The selected band's strip under the graph: type and routing on the left,
-// three dials, then the Dyn A and Dyn B assignment cards.
+// The selected band's strip under the graph: the Dyn A and Dyn B assignment
+// cards on the left, then the band's type and routing and three dials.
 struct StripLayout {
   Rect shape;  // Panel holding the info column and the dials.
   Rect info;
