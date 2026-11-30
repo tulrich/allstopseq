@@ -29,7 +29,9 @@ namespace eeq {
 // right into the group's head.  An assignment is a line in the band's color
 // that runs right from the head along the group's row, then turns down with
 // a rounded corner and drops to the band's port at the bottom, ending in an
-// arrowhead (filled = Dyn A, the left port; hollow = Dyn B, the right one).
+// arrowhead (Dyn A at the left port, Dyn B at the right), filled in the
+// band's color as far as the assignment is applied now (empty at rest, solid
+// at its full Dyn Range).
 // A group's lines share its row, the longer ones underneath, so the stretch
 // before each turn shows that band's color.  Under the ports: each band's
 // type icon.
@@ -70,8 +72,17 @@ class RoutingMap final : public iplug::igraphics::IControl {
   int hover_group() const { return hover_.group; }
 
   void Draw(iplug::igraphics::IGraphics& g) override;
-  // Follows the routing, the selection, hovering and each group's live D.
+  // Follows the routing, the selection, hovering, each group's live D and
+  // each port's live amount.
   bool IsDirty() override {
+    const LiveBands bands = model_.LiveBandState();
+    std::array<int, kNumBands * 2> amount{};
+    for (int b = 0; b < kNumBands; ++b) {
+      for (int s = 0; s < 2; ++s) {
+        amount[b * 2 + s] =
+            static_cast<int>(std::lround(PortAmount(bands, b, s) * 32));
+      }
+    }
     std::array<int, kNumGroups> d{};
     std::array<bool, kNumGroups> active{};
     const GroupControls live = model_.LiveControls();
@@ -84,7 +95,7 @@ class RoutingMap final : public iplug::igraphics::IControl {
          cb_.selected_group ? cb_.selected_group() : 0, d, active,
          std::array<int, 5>{static_cast<int>(hover_.part), hover_.band,
                             hover_.slot, hover_.group, hover_.source},
-         sc_connected_});
+         sc_connected_, amount});
     return changed || IControl::IsDirty();
   }
 
@@ -183,6 +194,11 @@ class RoutingMap final : public iplug::igraphics::IControl {
   Hit HitTest(float x, float y) const;
   bool BandLit(const ParamValues& v, int band) const;
   bool GroupLit(const ParamValues& v, int group) const;
+  // How much of a port's Dyn Range is applied now, in [0, 1] (a Spectrum
+  // group's Freq target swings both ways; either way counts).
+  static double PortAmount(const LiveBands& bands, int b, int slot) {
+    return std::clamp(std::abs(bands[b].control[slot]), 0.0, 1.0);
+  }
 
   EditorModel& model_;
   Callbacks cb_;
@@ -191,7 +207,7 @@ class RoutingMap final : public iplug::igraphics::IControl {
   Hit hover_;
   DrawnState<std::tuple<ParamValues, int, int, std::array<int, kNumGroups>,
                         std::array<bool, kNumGroups>, std::array<int, 5>,
-                        bool>>
+                        bool, std::array<int, kNumBands * 2>>>
       drawn_;
 };
 
@@ -428,6 +444,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
   }
 
   // Band lines, arrowheads and icons.
+  const LiveBands live_bands = model_.LiveBandState();
   auto band_color = [&](int b) {
     float a = 1.f;
     if (any_hover && !BandLit(v, b)) a *= 0.3f;
@@ -472,15 +489,15 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       g.PathMoveTo(x - kCorner, y);
       g.PathQuadraticBezierTo(x, y, x, y + kCorner);
       g.PathStroke(color, w);
-      // Arrowhead where the group's signal enters the port.
-      if (s == 0) {
-        g.FillTriangle(color, x, py, x - 4.f, py - kArrow, x + 4.f,
-                       py - kArrow);
-      } else {
-        g.FillTriangle(halo, x, py, x - 4.f, py - kArrow, x + 4.f, py - kArrow);
-        g.DrawTriangle(color, x, py, x - 4.f, py - kArrow, x + 4.f, py - kArrow,
-                       nullptr, 1.4f);
-      }
+      // Arrowhead where the group's signal enters the port, filled as far
+      // as the assignment is applied now.
+      const float amount =
+          static_cast<float>(PortAmount(live_bands, b, s));
+      g.FillTriangle(halo, x, py, x - 4.f, py - kArrow, x + 4.f, py - kArrow);
+      g.FillTriangle(color.WithOpacity(color.A / 255.f * amount), x, py,
+                     x - 4.f, py - kArrow, x + 4.f, py - kArrow);
+      g.DrawTriangle(color, x, py, x - 4.f, py - kArrow, x + 4.f, py - kArrow,
+                     nullptr, 1.4f);
     }
     const ig::IRECT icon = IconRect(b);
     BandRibbon::DrawIcon(
