@@ -23,6 +23,13 @@ FetchContent_MakeAvailable(nlohmann_json)
 add_subdirectory(dsp)
 add_subdirectory(model)
 
+# The tests and tools keep an Engine (about 600 KB) on the stack, which
+# overflows Windows' 1 MB default.  Give their executables macOS's 8 MB.
+# (The plugin holds its Engine on the heap; its audio path needs ~25 KB.)
+if(MSVC)
+  add_link_options(/STACK:8388608)
+endif()
+
 if(EEQ_BUILD_TOOLS)
   add_subdirectory(tools)
 endif()
