@@ -9,6 +9,8 @@
 #include <sstream>
 #include <vector>
 
+#include "dsp/common/math.h"
+
 namespace eeq::test {
 
 TEST_CASE("Audio diagnostics log dropouts and summaries", "[diagnostics]") {
@@ -27,7 +29,7 @@ TEST_CASE("Audio diagnostics log dropouts and summaries", "[diagnostics]") {
     for (int b = 0; b < blocks; ++b) {
       for (int i = 0; i < kN; ++i, ++t) {
         l[i] = r[i] = 0.5f * static_cast<float>(
-                                 std::sin(2.0 * M_PI * 220.0 * t / kFs));
+                                 std::sin(2.0 * kPi * 220.0 * t / kFs));
       }
       std::vector<float> ol = l, orr = r;
       if (b == blocks / 2) {  // A dropped block.

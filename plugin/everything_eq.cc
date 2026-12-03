@@ -17,6 +17,7 @@
 #include "IPlugPaths.h"
 #include "IPlug_include_in_plug_src.h"
 #include "dsp/common/denormals.h"
+#include "dsp/common/math.h"
 #include "model/presets.h"
 #include "model/state.h"
 #include "plugin/ui/editor.h"
@@ -765,7 +766,7 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
       test_seed_ = test_seed_ * 1664525u + 1013904223u;
       test_lp_ += 0.2 * (test_seed_ / 4294967296.0 - 0.5 - test_lp_);
       const double env =
-          0.5 + 0.5 * std::sin(2.0 * M_PI * 1.5 * test_phase_++ /
+          0.5 + 0.5 * std::sin(2.0 * kPi * 1.5 * test_phase_++ /
                                GetSampleRate());
       for (int c = 0; c < n_in; ++c) inputs[c][i] = 0.8 * env * env * test_lp_;
     }

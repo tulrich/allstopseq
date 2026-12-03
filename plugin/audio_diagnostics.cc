@@ -148,7 +148,11 @@ std::string AudioDiagnostics::Stamp(int64_t steady_ns) const {
       std::chrono::nanoseconds(NowNs() - steady_ns));
   const std::time_t t = std::chrono::system_clock::to_time_t(wall);
   std::tm tm{};
+#ifdef _WIN32
+  localtime_s(&tm, &t);
+#else
   localtime_r(&t, &tm);
+#endif
   const int ms = static_cast<int>(
       std::chrono::duration_cast<std::chrono::milliseconds>(
           wall.time_since_epoch())

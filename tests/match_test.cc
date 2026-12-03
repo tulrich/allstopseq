@@ -10,6 +10,7 @@
 #include <functional>
 #include <vector>
 
+#include "dsp/common/math.h"
 #include "dsp/engine/engine.h"
 #include "model/band_clipboard.h"
 #include "model/engine_params_json.h"
@@ -355,7 +356,7 @@ TEST_CASE("Learning a curve from audio", "[match]") {
   const int n = static_cast<int>(30 * kFs);
   std::vector<float> noise(n), filtered(n);
   uint32_t seed = 1;
-  const double a = std::exp(-2.0 * M_PI * 1000.0 / kFs);
+  const double a = std::exp(-2.0 * kPi * 1000.0 / kFs);
   double y = 0.0;
   for (int i = 0; i < n; ++i) {
     seed = seed * 1664525u + 1013904223u;
@@ -376,7 +377,7 @@ TEST_CASE("Learning a curve from audio", "[match]") {
       MatchDifference(*reference.Shape(kFs), *source.Shape(kFs));
   const MatchShape expected = MatchDifference(
       ShapeOf([&](double hz) {
-        const double w = 2.0 * M_PI * hz / kFs;
+        const double w = 2.0 * kPi * hz / kFs;
         return 20.0 * std::log10((1.0 - a) /
                                  std::abs(1.0 - a * std::polar(1.0, -w)));
       }),
