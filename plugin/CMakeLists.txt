@@ -113,9 +113,14 @@ if(APPLE)
       continue()
     endif()
     set(_path "${CMAKE_BINARY_DIR}/out/${_bundle}")
-    add_custom_command(TARGET ${_target} POST_BUILD
-      COMMAND codesign --force --sign - --timestamp=none "${_path}"
-      COMMENT "Ad-hoc signing ${_bundle}")
+    # With the AUv3, the embed target signs the app, after its framework.
+    # (Signing here fails on a fresh build: iPlug2's own embedding step has
+    # just copied the framework in unsigned.)
+    if(NOT (_suffix STREQUAL "app" AND TARGET ${PROJECT_NAME}-auv3-embed))
+      add_custom_command(TARGET ${_target} POST_BUILD
+        COMMAND codesign --force --sign - --timestamp=none "${_path}"
+        COMMENT "Ad-hoc signing ${_bundle}")
+    endif()
     if(EEQ_INSTALL_PLUGINS AND _folder)
       set(_dest "$ENV{HOME}/Library/Audio/Plug-Ins/${_folder}")
       add_custom_command(TARGET ${_target} POST_BUILD

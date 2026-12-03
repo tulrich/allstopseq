@@ -72,3 +72,6 @@ build/
 out/
 renders/
 .DS_Store
+
+# Release installers (scripts/release-mac.sh)
+dist/
