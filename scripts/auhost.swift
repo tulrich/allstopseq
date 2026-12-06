@@ -1,11 +1,11 @@
-// A minimal offline host that loads Everything EQ in-process (AUv3 'EvE3'
-// or AUv2 'EvEQ'), renders a 440 Hz sine through it with Output Gain at
+// A minimal offline host that loads All Stops EQ in-process (AUv3 'AsE3'
+// or AUv2 'AsEQ'), renders a 440 Hz sine through it with Output Gain at
 // -12 dB, and checks latency reporting, host bypass and state restore.
 // Messages the plug-in prints to stderr show up here, which they don't when
 // Logic hosts an AUv3 out of process.
 //
 //   xcrun swiftc -O scripts/auhost.swift -o build-auv3/auhost
-//   build-auv3/auhost EvE3 [bypass|state|mono|sc]
+//   build-auv3/auhost AsE3 [bypass|state|mono|sc]
 //
 // Expect a peak of about 0.126 (0.5 with bypass) on both channels, latency
 // 0.005 s after Lookahead is set to 5 ms, and the restored values to match.
@@ -18,7 +18,7 @@ func fourcc(_ s: String) -> FourCharCode {
 }
 
 let args = CommandLine.arguments
-let subtype = args.count > 1 ? args[1] : "EvE3"
+let subtype = args.count > 1 ? args[1] : "AsE3"
 let desc = AudioComponentDescription(
   componentType: kAudioUnitType_Effect, componentSubType: fourcc(subtype),
   componentManufacturer: fourcc("Tulr"), componentFlags: 0, componentFlagsMask: 0)

@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_WIDGETS_H_
-#define EVERYTHINGEQ_PLUGIN_UI_WIDGETS_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_WIDGETS_H_
+#define ALLSTOPSEQ_PLUGIN_UI_WIDGETS_H_
 
 #include <algorithm>
 #include <cmath>
@@ -542,4 +542,4 @@ class MiniLabel final : public iplug::igraphics::IControl {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_WIDGETS_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_WIDGETS_H_

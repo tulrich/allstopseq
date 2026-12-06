@@ -8,7 +8,7 @@
 namespace eeq {
 namespace {
 
-constexpr const char* kStateFormat = "everythingeq-state";
+constexpr const char* kStateFormat = "allstopseq-state";
 
 // Upgrades `params` in place from `version` to kStateVersion.  Each step
 // is an `if (version < N)` block converting version N-1 to N, in order.

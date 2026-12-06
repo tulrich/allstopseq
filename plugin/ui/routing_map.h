@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_ROUTING_MAP_H_
-#define EVERYTHINGEQ_PLUGIN_UI_ROUTING_MAP_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_ROUTING_MAP_H_
+#define ALLSTOPSEQ_PLUGIN_UI_ROUTING_MAP_H_
 
 #include <algorithm>
 #include <array>
@@ -569,4 +569,4 @@ inline void RoutingMap::OnMouseDown(float x, float y,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_ROUTING_MAP_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_ROUTING_MAP_H_

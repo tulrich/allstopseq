@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_TESTS_TEST_UTIL_H_
-#define EVERYTHINGEQ_TESTS_TEST_UTIL_H_
+#ifndef ALLSTOPSEQ_TESTS_TEST_UTIL_H_
+#define ALLSTOPSEQ_TESTS_TEST_UTIL_H_
 
 #include <algorithm>
 #include <cmath>
@@ -112,4 +112,4 @@ inline bool AllFinite(const Stereo& a) {
 
 }  // namespace eeq::test
 
-#endif  // EVERYTHINGEQ_TESTS_TEST_UTIL_H_
+#endif  // ALLSTOPSEQ_TESTS_TEST_UTIL_H_

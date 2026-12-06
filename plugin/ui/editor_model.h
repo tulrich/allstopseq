@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_EDITOR_MODEL_H_
-#define EVERYTHINGEQ_PLUGIN_UI_EDITOR_MODEL_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_EDITOR_MODEL_H_
+#define ALLSTOPSEQ_PLUGIN_UI_EDITOR_MODEL_H_
 
 #include <array>
 #include <string>
@@ -113,4 +113,4 @@ class EditorModel {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_EDITOR_MODEL_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_EDITOR_MODEL_H_

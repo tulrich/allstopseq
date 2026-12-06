@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_BAND_RIBBON_H_
-#define EVERYTHINGEQ_PLUGIN_UI_BAND_RIBBON_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_BAND_RIBBON_H_
+#define ALLSTOPSEQ_PLUGIN_UI_BAND_RIBBON_H_
 
 #include <algorithm>
 #include <array>
@@ -407,4 +407,4 @@ class BandRibbon final : public iplug::igraphics::IControl {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_BAND_RIBBON_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_BAND_RIBBON_H_

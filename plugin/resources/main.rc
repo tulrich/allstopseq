@@ -65,7 +65,7 @@ END
 
 IDD_DIALOG_MAIN DIALOG 0, 0, 300, 300
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_MINIMIZEBOX | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "EverythingEQ"
+CAPTION "All Stops EQ"
 MENU IDR_MENU1
 FONT 8, "MS Sans Serif"
 BEGIN
@@ -164,7 +164,7 @@ END
 
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
-IDI_ICON1               ICON                    "EverythingEQ.ico"
+IDI_ICON1               ICON                    "AllStopsEQ.ico"
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -207,9 +207,9 @@ BEGIN
         BEGIN
             VALUE "FileVersion", "0.1.0"
             VALUE "ProductVersion", "0.1.0"
-            VALUE "FileDescription", "EverythingEQ"
-            VALUE "InternalName", "EverythingEQ"
-            VALUE "ProductName", "EverythingEQ"
+            VALUE "FileDescription", "All Stops EQ"
+            VALUE "InternalName", "AllStopsEQ"
+            VALUE "ProductName", "All Stops EQ"
             VALUE "CompanyName", "tulrich"
             VALUE "LegalCopyright", "Copyright 2026 Thatcher Ulrich"
             VALUE "LegalTrademarks", "VST is a trademark of Steinberg Media Technologies GmbH, Audio Unit is a trademark of Apple, Inc."

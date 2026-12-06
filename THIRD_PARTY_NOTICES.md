@@ -1,6 +1,6 @@
 # Third-party notices
 
-Everything EQ is licensed under the Apache License, Version 2.0 (see `LICENSE`). Its binaries include the following software and data, under their own licenses.
+All Stops EQ is licensed under the Apache License, Version 2.0 (see `LICENSE`). Its binaries include the following software and data, under their own licenses.
 
 ## iPlug 2
 
@@ -498,7 +498,7 @@ SOFTWARE.
 
 <https://fonts.google.com/specimen/Roboto>
 
-The interface font. Font data copyright Google 2012; Roboto is a trademark of Google. Licensed under the Apache License, Version 2.0 (the same license as Everything EQ; see LICENSE).
+The interface font. Font data copyright Google 2012; Roboto is a trademark of Google. Licensed under the Apache License, Version 2.0 (the same license as All Stops EQ; see LICENSE).
 
 ## AutoEQ
 

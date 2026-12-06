@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_BAND_CLIPBOARD_H_
-#define EVERYTHINGEQ_MODEL_BAND_CLIPBOARD_H_
+#ifndef ALLSTOPSEQ_MODEL_BAND_CLIPBOARD_H_
+#define ALLSTOPSEQ_MODEL_BAND_CLIPBOARD_H_
 
 #include <array>
 
@@ -37,4 +37,4 @@ void PasteBand(const BandClip& clip, BandSection section, int band,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_BAND_CLIPBOARD_H_
+#endif  // ALLSTOPSEQ_MODEL_BAND_CLIPBOARD_H_

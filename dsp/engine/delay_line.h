@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_ENGINE_DELAY_LINE_H_
-#define EVERYTHINGEQ_DSP_ENGINE_DELAY_LINE_H_
+#ifndef ALLSTOPSEQ_DSP_ENGINE_DELAY_LINE_H_
+#define ALLSTOPSEQ_DSP_ENGINE_DELAY_LINE_H_
 
 #include <algorithm>
 #include <vector>
@@ -34,4 +34,4 @@ class DelayLine {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_ENGINE_DELAY_LINE_H_
+#endif  // ALLSTOPSEQ_DSP_ENGINE_DELAY_LINE_H_

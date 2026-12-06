@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_WAV_H_
-#define EVERYTHINGEQ_MODEL_WAV_H_
+#ifndef ALLSTOPSEQ_MODEL_WAV_H_
+#define ALLSTOPSEQ_MODEL_WAV_H_
 
 #include <cstdint>
 #include <algorithm>
@@ -115,4 +115,4 @@ inline Audio Read(const std::string& path) {
 
 }  // namespace wav
 
-#endif  // EVERYTHINGEQ_MODEL_WAV_H_
+#endif  // ALLSTOPSEQ_MODEL_WAV_H_

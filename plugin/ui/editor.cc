@@ -44,7 +44,7 @@ const ig::IColor kDockedPanel(255, 34, 37, 42);
 int Int(double v) { return static_cast<int>(std::lround(v)); }
 
 // The band clipboard, shared by every instance in the process so a band can
-// be copied from one Everything EQ to another.
+// be copied from one All Stops EQ to another.
 std::optional<BandClip>& Clipboard() {
   static std::optional<BandClip> clip;
   return clip;
@@ -555,7 +555,7 @@ void Editor::LoadCurve(int band) {
             LoadMatchFile(chosen.Get(), &error);
         if (!curve) {
           graphics_.ShowMessageBox(("Can't load the curve: " + error).c_str(),
-                                   "Everything EQ", ig::kMB_OK);
+                                   "All Stops EQ", ig::kMB_OK);
           return;
         }
         model_.SetMatch(band, *curve);
@@ -617,7 +617,7 @@ void Editor::StopLearn(bool keep) {
     }
   }
   learn_ = Learn::kOff;
-  if (nothing) graphics_.ShowMessageBox(nothing, "Everything EQ", ig::kMB_OK);
+  if (nothing) graphics_.ShowMessageBox(nothing, "All Stops EQ", ig::kMB_OK);
 }
 
 std::string Editor::LearnLabel() const {

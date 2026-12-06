@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_TOOLS_RENDER_SIGNALS_H_
-#define EVERYTHINGEQ_TOOLS_RENDER_SIGNALS_H_
+#ifndef ALLSTOPSEQ_TOOLS_RENDER_SIGNALS_H_
+#define ALLSTOPSEQ_TOOLS_RENDER_SIGNALS_H_
 
 // Deterministic synthetic test signals for the use-case renders.  They are
 // crude stand-ins for real recordings, but exercise the same dynamics.
@@ -242,4 +242,4 @@ inline wav::Audio Generate(const std::string& kind, double fs, double seconds,
 
 }  // namespace signals
 
-#endif  // EVERYTHINGEQ_TOOLS_RENDER_SIGNALS_H_
+#endif  // ALLSTOPSEQ_TOOLS_RENDER_SIGNALS_H_

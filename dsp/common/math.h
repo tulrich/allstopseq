@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_COMMON_MATH_H_
-#define EVERYTHINGEQ_DSP_COMMON_MATH_H_
+#ifndef ALLSTOPSEQ_DSP_COMMON_MATH_H_
+#define ALLSTOPSEQ_DSP_COMMON_MATH_H_
 
 #include <algorithm>
 #include <cmath>
@@ -54,4 +54,4 @@ inline double OnePoleCoeff(double tau_seconds, double sample_rate) {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_COMMON_MATH_H_
+#endif  // ALLSTOPSEQ_DSP_COMMON_MATH_H_

@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_ENGINE_ENGINE_H_
-#define EVERYTHINGEQ_DSP_ENGINE_ENGINE_H_
+#ifndef ALLSTOPSEQ_DSP_ENGINE_ENGINE_H_
+#define ALLSTOPSEQ_DSP_ENGINE_ENGINE_H_
 
 #include <array>
 
@@ -12,7 +12,7 @@
 
 namespace eeq {
 
-// The complete Everything EQ signal path for one plugin instance.
+// The complete All Stops EQ signal path for one plugin instance.
 //
 // Thread model: Prepare(), SetParams() and Process() are called from the
 // audio thread (or with the audio thread stopped).  Process() does not
@@ -143,4 +143,4 @@ class Engine {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_ENGINE_ENGINE_H_
+#endif  // ALLSTOPSEQ_DSP_ENGINE_ENGINE_H_

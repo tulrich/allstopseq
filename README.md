@@ -1,6 +1,6 @@
-# Everything EQ
+# All Stops EQ
 
-Everything EQ is a parameter EQ plugin that tries to do the basic things very well,
+All Stops EQ is a parameter EQ plugin that tries to do the basic things very well,
 while piling a lot of options on top. It has:
 
 *   8 band parametric EQ with Low Pass, High Pass, Low Shelf, High Shelf, Peak,
@@ -24,20 +24,20 @@ I've only tested in Logic so far but it targets Windows and Mac, VST and AU etc.
 
 ## Install (macOS)
 
-Download `EverythingEQ-<version>.pkg` from
+Download `AllStopsEQ-<version>.pkg` from
 [Releases](https://github.com/tulrich/everythingeq/releases) and open it. It's
 signed and notarized, so it installs without Gatekeeper warnings. It installs:
 
 | Format | Location |
 | :--- | :--- |
-| Standalone app, with the Audio Unit v3 inside it | `/Applications/EverythingEQ.app` |
+| Standalone app, with the Audio Unit v3 inside it | `/Applications/AllStopsEQ.app` |
 | Audio Unit (AUv2), for Logic Pro, GarageBand, etc. | `/Library/Audio/Plug-Ins/Components` |
 | VST3 | `/Library/Audio/Plug-Ins/VST3` |
 | CLAP | `/Library/Audio/Plug-Ins/CLAP` |
 
 Click **Customize** in the installer to leave out formats you don't use.
-In Logic, the Audio Units are listed under **tulrich**: *EverythingEQ* is the
-AUv2 and *EverythingEQ (AUv3)* the AUv3. They sound the same; either is fine.
+In Logic, the Audio Units are listed under **tulrich**: *All Stops EQ* is the
+AUv2 and *All Stops EQ (AUv3)* the AUv3. They sound the same; either is fine.
 Requires macOS 13 or later, on Apple Silicon or Intel.
 
 If Logic doesn't list the plugin after installing, quit Logic, run

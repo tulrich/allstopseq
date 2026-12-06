@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_ENGINE_PARAMS_H_
-#define EVERYTHINGEQ_DSP_ENGINE_PARAMS_H_
+#ifndef ALLSTOPSEQ_DSP_ENGINE_PARAMS_H_
+#define ALLSTOPSEQ_DSP_ENGINE_PARAMS_H_
 
 #include <array>
 
@@ -241,4 +241,4 @@ inline SplitSide SplitSideOf(const EngineParams& p) {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_ENGINE_PARAMS_H_
+#endif  // ALLSTOPSEQ_DSP_ENGINE_PARAMS_H_

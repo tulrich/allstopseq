@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_EQ_GRAPH_H_
-#define EVERYTHINGEQ_PLUGIN_UI_EQ_GRAPH_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_EQ_GRAPH_H_
+#define ALLSTOPSEQ_PLUGIN_UI_EQ_GRAPH_H_
 
 #include <algorithm>
 #include <array>
@@ -1219,4 +1219,4 @@ class EqGraph final : public iplug::igraphics::IControl {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_EQ_GRAPH_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_EQ_GRAPH_H_

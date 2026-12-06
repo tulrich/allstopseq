@@ -17,7 +17,7 @@ extern const int kNumFactoryPresetJson;
 
 namespace {
 
-constexpr const char* kPresetFormat = "everythingeq-preset";
+constexpr const char* kPresetFormat = "allstopseq-preset";
 
 void SetError(std::string* error, std::string message) {
   if (error) *error = std::move(message);
@@ -33,7 +33,7 @@ std::optional<Preset> ParsePreset(std::string_view json, std::string* error) {
     return std::nullopt;
   }
   if (j.value("format", "") != kPresetFormat) {
-    SetError(error, "not an Everything EQ preset");
+    SetError(error, "not an All Stops EQ preset");
     return std::nullopt;
   }
   if (j.value("version", 0) > kPresetVersion) {

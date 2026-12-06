@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_PARAM_FIELD_H_
-#define EVERYTHINGEQ_PLUGIN_UI_PARAM_FIELD_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_PARAM_FIELD_H_
+#define ALLSTOPSEQ_PLUGIN_UI_PARAM_FIELD_H_
 
 #include <algorithm>
 #include <cmath>
@@ -358,4 +358,4 @@ class ParamField final : public iplug::igraphics::IControl {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_PARAM_FIELD_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_PARAM_FIELD_H_

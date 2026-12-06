@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>EverythingEQ</string>
+	<string>AllStopsEQ</string>
 	<key>CFBundleGetInfoString</key>
-	<string>EverythingEQ v0.1.0</string>
+	<string>All Stops EQ v0.1.0</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.tulrich.app.EverythingEQ.AUv3</string>
+	<string>com.tulrich.app.AllStopsEQ.AUv3</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>EverythingEQ</string>
+	<string>AllStopsEQ</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,20 +27,20 @@
 		<key>NSExtensionAttributes</key>
 		<dict>
 			<key>AudioComponentBundle</key>
-			<string>com.tulrich.app.EverythingEQ.AUv3Framework</string>
+			<string>com.tulrich.app.AllStopsEQ.AUv3Framework</string>
 			<key>AudioComponents</key>
 			<array>
 				<dict>
 					<key>description</key>
-					<string>EverythingEQ</string>
+					<string>AllStopsEQ</string>
 					<key>manufacturer</key>
 					<string>Tulr</string>
 					<key>name</key>
-					<string>tulrich: EverythingEQ (AUv3)</string>
+					<string>tulrich: All Stops EQ (AUv3)</string>
 					<key>sandboxSafe</key>
 					<true/>
 					<key>subtype</key>
-					<string>EvE3</string>
+					<string>AsE3</string>
 					<key>tags</key>
 					<array>
 						<string>Effects</string>
@@ -55,7 +55,7 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.AudioUnit-UI</string>
 		<key>NSExtensionPrincipalClass</key>
-		<string>IPlugAUViewController_vEverythingEQ</string>
+		<string>IPlugAUViewController_vAllStopsEQ</string>
 	</dict>
 </dict>
 </plist>

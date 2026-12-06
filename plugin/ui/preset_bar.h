@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_PRESET_BAR_H_
-#define EVERYTHINGEQ_PLUGIN_UI_PRESET_BAR_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_PRESET_BAR_H_
+#define ALLSTOPSEQ_PLUGIN_UI_PRESET_BAR_H_
 
 #include <algorithm>
 #include <filesystem>
@@ -175,7 +175,7 @@ class PresetBar final : public iplug::igraphics::IControl {
                !(model_.CurrentPreset() == PresetRef{name, true})) {
       GetUI()->ShowMessageBox(
           ("Replace the user preset \"" + name + "\"?").c_str(),
-          "Everything EQ", iplug::igraphics::kMB_YESNO,
+          "All Stops EQ", iplug::igraphics::kMB_YESNO,
           [this, name](iplug::igraphics::EMsgBoxResult result) {
             if (result == iplug::igraphics::kYES) Save(name);
           });
@@ -325,7 +325,7 @@ class PresetBar final : public iplug::igraphics::IControl {
   }
 
   void ShowError(const std::string& error) {
-    GetUI()->ShowMessageBox(error.c_str(), "Everything EQ",
+    GetUI()->ShowMessageBox(error.c_str(), "All Stops EQ",
                             iplug::igraphics::kMB_OK);
   }
 
@@ -342,4 +342,4 @@ class PresetBar final : public iplug::igraphics::IControl {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_PRESET_BAR_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_PRESET_BAR_H_

@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_ENGINE_PARAMS_JSON_H_
-#define EVERYTHINGEQ_MODEL_ENGINE_PARAMS_JSON_H_
+#ifndef ALLSTOPSEQ_MODEL_ENGINE_PARAMS_JSON_H_
+#define ALLSTOPSEQ_MODEL_ENGINE_PARAMS_JSON_H_
 
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -35,4 +35,4 @@ std::optional<MatchCurve> MatchCurveFromJson(const nlohmann::json& j);
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_ENGINE_PARAMS_JSON_H_
+#endif  // ALLSTOPSEQ_MODEL_ENGINE_PARAMS_JSON_H_

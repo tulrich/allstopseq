@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_CHOICE_FIELD_H_
-#define EVERYTHINGEQ_PLUGIN_UI_CHOICE_FIELD_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_CHOICE_FIELD_H_
+#define ALLSTOPSEQ_PLUGIN_UI_CHOICE_FIELD_H_
 
 #include <functional>
 #include <string>
@@ -76,4 +76,4 @@ class ChoiceField final : public iplug::igraphics::IControl {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_CHOICE_FIELD_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_CHOICE_FIELD_H_

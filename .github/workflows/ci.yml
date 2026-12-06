@@ -34,14 +34,14 @@ jobs:
           - os: macos-latest
             configure: -G Ninja -DCMAKE_BUILD_TYPE=Release -DIPLUG2_UNIVERSAL=ON -DEEQ_INSTALL_PLUGINS=ON
             bundles: |
-              build-plugin/out/EverythingEQ.component
-              build-plugin/out/EverythingEQ.vst3
-              build-plugin/out/EverythingEQ.clap
+              build-plugin/out/AllStopsEQ.component
+              build-plugin/out/AllStopsEQ.vst3
+              build-plugin/out/AllStopsEQ.clap
           - os: windows-latest
             configure: -A x64
             bundles: |
-              build-plugin/out/EverythingEQ.vst3
-              build-plugin/out/EverythingEQ.clap
+              build-plugin/out/AllStopsEQ.vst3
+              build-plugin/out/AllStopsEQ.clap
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -63,5 +63,5 @@ jobs:
         run: scripts/validate-plugins.sh build-plugin
       - uses: actions/upload-artifact@v4
         with:
-          name: EverythingEQ-${{ runner.os }}
+          name: AllStopsEQ-${{ runner.os }}
           path: ${{ matrix.bundles }}

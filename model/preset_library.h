@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_PRESET_LIBRARY_H_
-#define EVERYTHINGEQ_MODEL_PRESET_LIBRARY_H_
+#ifndef ALLSTOPSEQ_MODEL_PRESET_LIBRARY_H_
+#define ALLSTOPSEQ_MODEL_PRESET_LIBRARY_H_
 
 #include <filesystem>
 #include <optional>
@@ -88,4 +88,4 @@ bool ValuesMatch(const ParamValues& a, const ParamValues& b);
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_PRESET_LIBRARY_H_
+#endif  // ALLSTOPSEQ_MODEL_PRESET_LIBRARY_H_

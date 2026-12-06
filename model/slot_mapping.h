@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_SLOT_MAPPING_H_
-#define EVERYTHINGEQ_MODEL_SLOT_MAPPING_H_
+#ifndef ALLSTOPSEQ_MODEL_SLOT_MAPPING_H_
+#define ALLSTOPSEQ_MODEL_SLOT_MAPPING_H_
 
 #include <optional>
 #include <string>
@@ -60,4 +60,4 @@ std::optional<double> ParseSlotValue(const SlotMapping& m,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_SLOT_MAPPING_H_
+#endif  // ALLSTOPSEQ_MODEL_SLOT_MAPPING_H_

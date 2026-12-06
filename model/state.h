@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_STATE_H_
-#define EVERYTHINGEQ_MODEL_STATE_H_
+#ifndef ALLSTOPSEQ_MODEL_STATE_H_
+#define ALLSTOPSEQ_MODEL_STATE_H_
 
 #include <optional>
 #include <string>
@@ -11,7 +11,7 @@
 namespace eeq {
 
 // Plugin state as saved by the host (ABOUT.md section 3.E):
-//   {"format": "everythingeq-state", "version": 1,
+//   {"format": "allstopseq-state", "version": 1,
 //    "params": {"band1.type": 1, "band1.x": 0.5, ...},
 //    "preset": {"name": "...", "user": false},   (optional)
 //    "compare": {"active": 1, "params": {...}, "preset": {...},
@@ -55,4 +55,4 @@ std::optional<ParamValues> DeserializeState(
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_STATE_H_
+#endif  // ALLSTOPSEQ_MODEL_STATE_H_

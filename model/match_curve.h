@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_MATCH_CURVE_H_
-#define EVERYTHINGEQ_MODEL_MATCH_CURVE_H_
+#ifndef ALLSTOPSEQ_MODEL_MATCH_CURVE_H_
+#define ALLSTOPSEQ_MODEL_MATCH_CURVE_H_
 
 #include <filesystem>
 #include <complex>
@@ -85,4 +85,4 @@ MatchShape MatchDifference(const MatchShape& reference,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_MATCH_CURVE_H_
+#endif  // ALLSTOPSEQ_MODEL_MATCH_CURVE_H_

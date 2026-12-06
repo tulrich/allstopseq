@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_BANDS_VOCODER_H_
-#define EVERYTHINGEQ_DSP_BANDS_VOCODER_H_
+#ifndef ALLSTOPSEQ_DSP_BANDS_VOCODER_H_
+#define ALLSTOPSEQ_DSP_BANDS_VOCODER_H_
 
 #include <array>
 
@@ -64,4 +64,4 @@ class VocoderDesigner {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_BANDS_VOCODER_H_
+#endif  // ALLSTOPSEQ_DSP_BANDS_VOCODER_H_

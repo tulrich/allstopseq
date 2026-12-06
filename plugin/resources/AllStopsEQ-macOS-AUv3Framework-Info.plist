@@ -5,13 +5,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>EverythingEQAU</string>
+	<string>AllStopsEQAU</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.tulrich.app.EverythingEQ.AUv3Framework</string>
+	<string>com.tulrich.app.AllStopsEQ.AUv3Framework</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>EverythingEQAU</string>
+	<string>AllStopsEQAU</string>
 	<key>CFBundlePackageType</key>
 	<string>FMWK</string>
 	<key>CFBundleShortVersionString</key>

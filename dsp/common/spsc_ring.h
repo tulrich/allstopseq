@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_COMMON_SPSC_RING_H_
-#define EVERYTHINGEQ_DSP_COMMON_SPSC_RING_H_
+#ifndef ALLSTOPSEQ_DSP_COMMON_SPSC_RING_H_
+#define ALLSTOPSEQ_DSP_COMMON_SPSC_RING_H_
 
 #include <algorithm>
 #include <array>
@@ -51,4 +51,4 @@ class SpscRing {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_COMMON_SPSC_RING_H_
+#endif  // ALLSTOPSEQ_DSP_COMMON_SPSC_RING_H_

@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_RESPONSE_CURVES_H_
-#define EVERYTHINGEQ_MODEL_RESPONSE_CURVES_H_
+#ifndef ALLSTOPSEQ_MODEL_RESPONSE_CURVES_H_
+#define ALLSTOPSEQ_MODEL_RESPONSE_CURVES_H_
 
 #include <array>
 #include <complex>
@@ -63,4 +63,4 @@ void ComputeChainResponse(const EngineParams& params,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_RESPONSE_CURVES_H_
+#endif  // ALLSTOPSEQ_MODEL_RESPONSE_CURVES_H_

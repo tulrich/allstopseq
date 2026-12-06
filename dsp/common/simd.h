@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_COMMON_SIMD_H_
-#define EVERYTHINGEQ_DSP_COMMON_SIMD_H_
+#ifndef ALLSTOPSEQ_DSP_COMMON_SIMD_H_
+#define ALLSTOPSEQ_DSP_COMMON_SIMD_H_
 
 // Two doubles processed together: the left and right channels of a stereo
 // filter.  NEON on ARM64, SSE2 on x86-64, plain doubles elsewhere.  Only
@@ -68,4 +68,4 @@ struct F64x2 {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_COMMON_SIMD_H_
+#endif  // ALLSTOPSEQ_DSP_COMMON_SIMD_H_

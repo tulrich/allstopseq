@@ -1,4 +1,4 @@
-#include "plugin/everything_eq.h"
+#include "plugin/all_stops_eq.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,17 +29,17 @@ namespace ig = iplug::igraphics;
 
 namespace {
 
-// ~/Library/Application Support/Everything EQ/Presets (macOS),
-// %LOCALAPPDATA%\Everything EQ\Presets (Windows).
+// ~/Library/Application Support/All Stops EQ/Presets (macOS),
+// %LOCALAPPDATA%\All Stops EQ\Presets (Windows).
 std::filesystem::path UserPresetDir() {
   WDL_String path;
   iplug::AppSupportPath(path);
-  return std::filesystem::path(path.Get()) / "Everything EQ" / "Presets";
+  return std::filesystem::path(path.Get()) / "All Stops EQ" / "Presets";
 }
 
 }  // namespace
 
-bool EverythingEq::LogicFamilyHost() const {
+bool AllStopsEq::LogicFamilyHost() const {
 #if defined(AU_API)
   return GetHost() == iplug::kHostLogic || GetHost() == iplug::kHostGarageBand;
 #elif defined(AUv3_API) && defined(OS_MAC)
@@ -56,7 +56,7 @@ bool EverythingEq::LogicFamilyHost() const {
       return true;
     }
     const std::string s(text);
-    return s.find("EverythingEQ") != std::string::npos ||
+    return s.find("AllStopsEQ") != std::string::npos ||
            s.rfind("com.apple.logic", 0) == 0 ||
            s.rfind("com.apple.garageband", 0) == 0 ||
            s.rfind("com.apple.mainstage", 0) == 0;
@@ -67,7 +67,7 @@ bool EverythingEq::LogicFamilyHost() const {
 #endif
 }
 
-EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
+AllStopsEq::AllStopsEq(const iplug::InstanceInfo& info)
     : iplug::Plugin(
           info, iplug::MakeConfig(kNumParams,
                                   static_cast<int>(FactoryPresets().size()))),
@@ -158,14 +158,14 @@ EverythingEq::EverythingEq(const iplug::InstanceInfo& info)
 #endif
 }
 
-EverythingEq::~EverythingEq() {
+AllStopsEq::~AllStopsEq() {
 #if defined(APP_API)
   test_stop_ = true;
   if (test_thread_.joinable()) test_thread_.join();
 #endif
 }
 
-LiveBands EverythingEq::LiveBandState() const {
+LiveBands AllStopsEq::LiveBandState() const {
   LiveBands s{};
   for (int b = 0; b < kNumBands; ++b) {
     for (int slot = 0; slot < 2; ++slot) {
@@ -179,7 +179,7 @@ LiveBands EverythingEq::LiveBandState() const {
   return s;
 }
 
-std::array<SpectralLevels, kNumGroups> EverythingEq::LiveSpectra() const {
+std::array<SpectralLevels, kNumGroups> AllStopsEq::LiveSpectra() const {
   std::array<SpectralLevels, kNumGroups> s{};
   for (int g = 0; g < kNumGroups; ++g) {
     for (int i = 0; i < kSpectralBands; ++i) {
@@ -189,7 +189,7 @@ std::array<SpectralLevels, kNumGroups> EverythingEq::LiveSpectra() const {
   return s;
 }
 
-GroupControls EverythingEq::LiveControls() const {
+GroupControls AllStopsEq::LiveControls() const {
   GroupControls c{};
   for (int g = 0; g < kNumGroups; ++g) {
     c[g] = group_controls_[g].load(std::memory_order_relaxed);
@@ -197,7 +197,7 @@ GroupControls EverythingEq::LiveControls() const {
   return c;
 }
 
-std::array<EditorModel::Tracked, kNumGroups> EverythingEq::LiveTracking()
+std::array<EditorModel::Tracked, kNumGroups> AllStopsEq::LiveTracking()
     const {
   std::array<Tracked, kNumGroups> t{};
   for (int g = 0; g < kNumGroups; ++g) {
@@ -207,7 +207,7 @@ std::array<EditorModel::Tracked, kNumGroups> EverythingEq::LiveTracking()
   return t;
 }
 
-int EverythingEq::PopAnalyzerSamples(AnalyzerSource source, float* dest,
+int AllStopsEq::PopAnalyzerSamples(AnalyzerSource source, float* dest,
                                      int max_count) {
   auto& ring = source == AnalyzerSource::kPost        ? analyzer_post_
                : source == AnalyzerSource::kSidechain ? analyzer_sc_
@@ -215,39 +215,39 @@ int EverythingEq::PopAnalyzerSamples(AnalyzerSource source, float* dest,
   return static_cast<int>(ring.Pop(dest, static_cast<size_t>(max_count)));
 }
 
-int EverythingEq::PopDetectorFrames(DetectorFrame* dest, int max_count) {
+int AllStopsEq::PopDetectorFrames(DetectorFrame* dest, int max_count) {
   return static_cast<int>(
       detector_frames_.Pop(dest, static_cast<size_t>(max_count)));
 }
 
-void EverythingEq::SelectBand(int band) {
+void AllStopsEq::SelectBand(int band) {
   selected_band_ = std::clamp(band, 0, kNumBands - 1);
 #if IPLUG_EDITOR
   if (editor_) editor_->OnBandSelected(selected_band_);
 #endif
 }
 
-void EverythingEq::BeginEdit(int param_id) {
+void AllStopsEq::BeginEdit(int param_id) {
   BeginInformHostOfParamChangeFromUI(param_id);
 }
 
-void EverythingEq::SetEdit(int param_id, double normalized) {
+void AllStopsEq::SetEdit(int param_id, double normalized) {
   SendParameterValueFromUI(param_id, normalized);
   // Keep any controls bound to this parameter in sync.
   SendParameterValueFromDelegate(param_id, GetParam(param_id)->GetNormalized(),
                                  true);
 }
 
-void EverythingEq::EndEdit(int param_id) {
+void AllStopsEq::EndEdit(int param_id) {
   EndInformHostOfParamChangeFromUI(param_id);
 }
 
-void EverythingEq::BeginInformHostOfParamChangeFromUI(int param_index) {
+void AllStopsEq::BeginInformHostOfParamChangeFromUI(int param_index) {
   if (!applying_undo_) undo_.BeginGesture();
   iplug::Plugin::BeginInformHostOfParamChangeFromUI(param_index);
 }
 
-void EverythingEq::SendParameterValueFromUI(int param_index,
+void AllStopsEq::SendParameterValueFromUI(int param_index,
                                             double normalized) {
   const iplug::IParam* p = GetParam(param_index);
   const double before = p->Value();
@@ -263,12 +263,12 @@ void EverythingEq::SendParameterValueFromUI(int param_index,
   }
 }
 
-void EverythingEq::EndInformHostOfParamChangeFromUI(int param_index) {
+void AllStopsEq::EndInformHostOfParamChangeFromUI(int param_index) {
   iplug::Plugin::EndInformHostOfParamChangeFromUI(param_index);
   if (!applying_undo_) undo_.EndGesture();
 }
 
-void EverythingEq::ApplyValues(const ParamValues& values) {
+void AllStopsEq::ApplyValues(const ParamValues& values) {
   undo_.EndAllGestures();
   undo_.BeginGesture();
   exact_values_ = true;
@@ -283,7 +283,7 @@ void EverythingEq::ApplyValues(const ParamValues& values) {
   undo_.EndGesture();
 }
 
-void EverythingEq::ApplyChanges(const std::vector<ParamChange>& changes) {
+void AllStopsEq::ApplyChanges(const std::vector<ParamChange>& changes) {
   applying_undo_ = true;
   exact_values_ = true;
   for (const ParamChange& c : changes) {
@@ -295,19 +295,19 @@ void EverythingEq::ApplyChanges(const std::vector<ParamChange>& changes) {
   applying_undo_ = false;
 }
 
-void EverythingEq::Undo() {
+void AllStopsEq::Undo() {
   SyncUiState();
   undo_.EndAllGestures();
   ApplyChanges(undo_.Undo());
 }
 
-void EverythingEq::Redo() {
+void AllStopsEq::Redo() {
   SyncUiState();
   undo_.EndAllGestures();
   ApplyChanges(undo_.Redo());
 }
 
-void EverythingEq::SyncUiState() {
+void AllStopsEq::SyncUiState() {
   if (state_restored_.exchange(false)) {
     // The host replaced the settings (project load, its preset menu): the
     // history no longer applies.
@@ -317,12 +317,12 @@ void EverythingEq::SyncUiState() {
   }
 }
 
-int EverythingEq::CompareSlot() const {
+int AllStopsEq::CompareSlot() const {
   std::lock_guard<std::mutex> lock(preset_mutex_);
   return compare_.active;
 }
 
-void EverythingEq::SwitchCompare() {
+void AllStopsEq::SwitchCompare() {
   SyncUiState();
   undo_.EndAllGestures();
   const ParamValues current = CurrentValues();
@@ -354,7 +354,7 @@ void EverythingEq::SwitchCompare() {
   preset_values_.reset();
 }
 
-void EverythingEq::CopyCompare() {
+void AllStopsEq::CopyCompare() {
   SyncUiState();
   const ParamValues current = CurrentValues();
   std::lock_guard<std::mutex> lock(preset_mutex_);
@@ -364,12 +364,12 @@ void EverythingEq::CopyCompare() {
   other_undo_.Clear();
 }
 
-MatchCurves EverythingEq::Match() const {
+MatchCurves AllStopsEq::Match() const {
   std::lock_guard<std::mutex> lock(preset_mutex_);
   return match_;
 }
 
-void EverythingEq::SetMatch(int band, const MatchCurve& curve) {
+void AllStopsEq::SetMatch(int band, const MatchCurve& curve) {
   if (band < 0 || band >= kNumBands) return;
   {
     std::lock_guard<std::mutex> lock(preset_mutex_);
@@ -379,22 +379,22 @@ void EverythingEq::SetMatch(int band, const MatchCurve& curve) {
   ++param_epoch_;  // For PresetModified().
 }
 
-void EverythingEq::RefreshPresets() {
+void AllStopsEq::RefreshPresets() {
   presets_.Refresh();
   preset_values_.reset();  // A user preset may have changed on disk.
 }
 
-PresetRef EverythingEq::CurrentPreset() const {
+PresetRef AllStopsEq::CurrentPreset() const {
   std::lock_guard<std::mutex> lock(preset_mutex_);
   return current_preset_;
 }
 
-void EverythingEq::SetCurrentPreset(const PresetRef& ref) {
+void AllStopsEq::SetCurrentPreset(const PresetRef& ref) {
   std::lock_guard<std::mutex> lock(preset_mutex_);
   current_preset_ = ref;
 }
 
-bool EverythingEq::PresetModified() {
+bool AllStopsEq::PresetModified() {
   SyncUiState();
   const PresetRef ref = CurrentPreset();
   if (ref.name.empty()) return false;
@@ -413,7 +413,7 @@ bool EverythingEq::PresetModified() {
   return modified_;
 }
 
-bool EverythingEq::LoadPreset(int index, std::string* error) {
+bool AllStopsEq::LoadPreset(int index, std::string* error) {
   SyncUiState();
   MatchCurves match{};
   const std::optional<ParamValues> values = presets_.Load(index, error, &match);
@@ -432,7 +432,7 @@ bool EverythingEq::LoadPreset(int index, std::string* error) {
   return true;
 }
 
-bool EverythingEq::SavePreset(std::string_view name, std::string* error) {
+bool AllStopsEq::SavePreset(std::string_view name, std::string* error) {
   SyncUiState();
   const MatchCurves match = Match();
   const int index = presets_.Save(name, CurrentValues(), error, &match);
@@ -442,7 +442,7 @@ bool EverythingEq::SavePreset(std::string_view name, std::string* error) {
   return true;
 }
 
-bool EverythingEq::RenamePreset(std::string_view name, std::string* error) {
+bool AllStopsEq::RenamePreset(std::string_view name, std::string* error) {
   SyncUiState();
   const int index = presets_.Find(CurrentPreset());
   if (index < presets_.num_factory()) {
@@ -456,7 +456,7 @@ bool EverythingEq::RenamePreset(std::string_view name, std::string* error) {
   return true;
 }
 
-void EverythingEq::InitParams() {
+void AllStopsEq::InitParams() {
   const std::vector<ParamSpec>& table = ParamTable();
   for (int id = 0; id < kNumParams; ++id) {
     const ParamSpec& s = table[id];
@@ -537,7 +537,7 @@ void EverythingEq::InitParams() {
   }
 }
 
-void EverythingEq::MakeFactoryPresets() {
+void AllStopsEq::MakeFactoryPresets() {
   for (const Preset& preset : FactoryPresets()) {
     iplug::IByteChunk chunk;
     chunk.PutStr(eeq::SerializeState(ValuesFromEngineParams(preset.params),
@@ -548,19 +548,19 @@ void EverythingEq::MakeFactoryPresets() {
   }
 }
 
-ParamValues EverythingEq::CurrentValues() const {
+ParamValues AllStopsEq::CurrentValues() const {
   ParamValues values{};
   for (int id = 0; id < kNumParams; ++id) values[id] = GetParam(id)->Value();
   return values;
 }
 
-void EverythingEq::OnParamChange(int param_index) {
+void AllStopsEq::OnParamChange(int param_index) {
   params_dirty_ = true;
   param_epoch_.fetch_add(1, std::memory_order_relaxed);
   if (param_index == GlobalParamId(GlobalField::kLookahead)) UpdateLatency();
 }
 
-void EverythingEq::UpdateLatency() {
+void AllStopsEq::UpdateLatency() {
   // Must match Engine::ApplyStaticDesigns().
   const double ms = GetParam(GlobalParamId(GlobalField::kLookahead))->Value();
   const int samples = static_cast<int>(std::lround(
@@ -569,7 +569,7 @@ void EverythingEq::UpdateLatency() {
   diag_->NoteLatency(samples);
 }
 
-bool EverythingEq::SerializeState(iplug::IByteChunk& chunk) const {
+bool AllStopsEq::SerializeState(iplug::IByteChunk& chunk) const {
   const ParamValues values = CurrentValues();
   std::lock_guard<std::mutex> lock(preset_mutex_);
   chunk.PutStr(
@@ -577,7 +577,7 @@ bool EverythingEq::SerializeState(iplug::IByteChunk& chunk) const {
   return true;
 }
 
-int EverythingEq::UnserializeState(const iplug::IByteChunk& chunk,
+int AllStopsEq::UnserializeState(const iplug::IByteChunk& chunk,
                                    int start_pos) {
   WDL_String text;
   const int end_pos = chunk.GetStr(text, start_pos);
@@ -608,17 +608,17 @@ int EverythingEq::UnserializeState(const iplug::IByteChunk& chunk,
   return end_pos;
 }
 
-void EverythingEq::StartGainMatch() {
+void AllStopsEq::StartGainMatch() {
   match_progress_ = 0.f;  // Until the audio thread takes it up.
   match_command_ = 1;
 }
 
-void EverythingEq::CancelGainMatch() {
+void AllStopsEq::CancelGainMatch() {
   match_progress_ = -1.f;
   match_command_ = 2;
 }
 
-void EverythingEq::ApplyGainMatch() {
+void AllStopsEq::ApplyGainMatch() {
   if (!match_done_.exchange(false)) return;
   const int id = GlobalParamId(GlobalField::kOutputGain);
   const iplug::IParam* p = GetParam(id);
@@ -632,7 +632,7 @@ void EverythingEq::ApplyGainMatch() {
                  after != wanted};
 }
 
-void EverythingEq::OnIdle() {
+void AllStopsEq::OnIdle() {
 #if defined(APP_API)
   // EEQ_TEST_SIGNAL: for profiling the editor without an audio device, a
   // thread plays the test signal through ProcessBlock in real time.
@@ -673,7 +673,7 @@ void EverythingEq::OnIdle() {
 #endif
 }
 
-void EverythingEq::OnUIClose() {
+void AllStopsEq::OnUIClose() {
 #if IPLUG_EDITOR
   editor_open_ = false;
   diag_->Event("editor closed");
@@ -683,7 +683,7 @@ void EverythingEq::OnUIClose() {
 }
 
 #if IPLUG_DSP
-void EverythingEq::OnReset() {
+void AllStopsEq::OnReset() {
   const int max_block = std::max(GetBlockSize(), 1);
   diag_->Event("reset: " + std::to_string(GetSampleRate()) + " Hz, block " +
                std::to_string(GetBlockSize()) + ", host " +
@@ -703,12 +703,12 @@ void EverythingEq::OnReset() {
   layout_changed_ = true;
 }
 
-void EverythingEq::OnActivate(bool enable) {
+void AllStopsEq::OnActivate(bool enable) {
   diag_->Event(enable ? "activated" : "deactivated");
   layout_changed_ = true;
 }
 
-void EverythingEq::GetBusName(iplug::ERoute direction, int bus_index,
+void AllStopsEq::GetBusName(iplug::ERoute direction, int bus_index,
                               int num_buses, WDL_String& name) const {
   if (direction == iplug::ERoute::kInput) {
     name.Set(bus_index == 0 ? "Main Input" : "Sidechain");
@@ -717,7 +717,7 @@ void EverythingEq::GetBusName(iplug::ERoute direction, int bus_index,
   }
 }
 
-void EverythingEq::UpdateConnections() {
+void AllStopsEq::UpdateConnections() {
   for (int i = 0; i < kMaxIn; ++i) {
     bool connected = IsChannelConnected(iplug::ERoute::kInput, i);
 #if defined(APP_API)
@@ -740,7 +740,7 @@ void EverythingEq::UpdateConnections() {
   }
 }
 
-void EverythingEq::AccumulatePeak(int meter_channel, const iplug::sample* data,
+void AllStopsEq::AccumulatePeak(int meter_channel, const iplug::sample* data,
                                   int num_frames) {
   float peak = 0.f;
   for (int i = 0; i < num_frames; ++i) {
@@ -753,7 +753,7 @@ void EverythingEq::AccumulatePeak(int meter_channel, const iplug::sample* data,
   }
 }
 
-void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
+void AllStopsEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
                                 int num_frames) {
   ScopedNoDenormals no_denormals;  // Covers the metering as well as the engine.
   UpdateConnections();

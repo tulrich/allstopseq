@@ -6,17 +6,17 @@
 	<array>
 		<dict>
 			<key>description</key>
-			<string>EverythingEQ</string>
+			<string>AllStopsEQ</string>
 			<key>factoryFunction</key>
-			<string>EverythingEQ_Factory</string>
+			<string>AllStopsEQ_Factory</string>
 			<key>manufacturer</key>
 			<string>Tulr</string>
 			<key>name</key>
-			<string>tulrich: EverythingEQ</string>
+			<string>tulrich: All Stops EQ</string>
 			<key>sandboxSafe</key>
 			<true/>
 			<key>subtype</key>
-			<string>EvEQ</string>
+			<string>AsEQ</string>
 			<key>type</key>
 			<string>aufx</string>
 			<key>version</key>
@@ -28,21 +28,21 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>EverythingEQ</string>
+	<string>AllStopsEQ</string>
 	<key>CFBundleGetInfoString</key>
-	<string>EverythingEQ v0.1.0 Copyright 2026 Thatcher Ulrich</string>
+	<string>All Stops EQ v0.1.0 Copyright 2026 Thatcher Ulrich</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.tulrich.audiounit.EverythingEQ</string>
+	<string>com.tulrich.audiounit.AllStopsEQ</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>EverythingEQ</string>
+	<string>AllStopsEQ</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
 	<key>CFBundleSignature</key>
-	<string>EvEQ</string>
+	<string>AsEQ</string>
 	<key>CFBundleVersion</key>
 	<string>0.1.0</string>
 	<key>CSResourcesFileMapped</key>
@@ -50,6 +50,6 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0.0</string>
 	<key>NSPrincipalClass</key>
-	<string>EverythingEQ_View</string>
+	<string>AllStopsEQ_View</string>
 </dict>
 </plist>

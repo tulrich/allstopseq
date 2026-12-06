@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_BANDS_VOWEL_H_
-#define EVERYTHINGEQ_DSP_BANDS_VOWEL_H_
+#ifndef ALLSTOPSEQ_DSP_BANDS_VOWEL_H_
+#define ALLSTOPSEQ_DSP_BANDS_VOWEL_H_
 
 #include <array>
 
@@ -21,4 +21,4 @@ Formants VowelFormants(double morph);
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_BANDS_VOWEL_H_
+#endif  // ALLSTOPSEQ_DSP_BANDS_VOWEL_H_

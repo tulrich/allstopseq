@@ -59,10 +59,10 @@ run() {  # run <label> <command...>
 
 if [ "$OS" == macos ]; then
   killall -9 AudioComponentRegistrar 2>/dev/null || true
-  run "auval (AU)" auval -strict -v aufx EvEQ Tulr
-  run "pluginval (AU)" "$PLUGINVAL" "${PV_ARGS[@]}" --validate "$HOME/Library/Audio/Plug-Ins/Components/EverythingEQ.component"
+  run "auval (AU)" auval -strict -v aufx AsEQ Tulr
+  run "pluginval (AU)" "$PLUGINVAL" "${PV_ARGS[@]}" --validate "$HOME/Library/Audio/Plug-Ins/Components/AllStopsEQ.component"
 fi
-run "pluginval (VST3)" "$PLUGINVAL" "${PV_ARGS[@]}" --validate "$OUT/EverythingEQ.vst3"
-run "clap-validator (CLAP)" "$CLAP_VALIDATOR" validate --only-failed "$OUT/EverythingEQ.clap"
+run "pluginval (VST3)" "$PLUGINVAL" "${PV_ARGS[@]}" --validate "$OUT/AllStopsEQ.vst3"
+run "clap-validator (CLAP)" "$CLAP_VALIDATOR" validate --only-failed "$OUT/AllStopsEQ.clap"
 
 exit $status

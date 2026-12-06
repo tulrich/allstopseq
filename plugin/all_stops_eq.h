@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_EVERYTHING_EQ_H_
-#define EVERYTHINGEQ_PLUGIN_EVERYTHING_EQ_H_
+#ifndef ALLSTOPSEQ_PLUGIN_EVERYTHING_EQ_H_
+#define ALLSTOPSEQ_PLUGIN_EVERYTHING_EQ_H_
 
 #include <array>
 #include <atomic>
@@ -29,14 +29,14 @@ namespace eeq {
 
 class Editor;
 
-// The Everything EQ plugin: host parameters, state and presets from model/,
+// The All Stops EQ plugin: host parameters, state and presets from model/,
 // audio through eeq::Engine, UI from plugin/ui/ (Editor).
 //
 // Overrides keep iPlug2's method names.
-class EverythingEq final : public iplug::Plugin, public EditorModel {
+class AllStopsEq final : public iplug::Plugin, public EditorModel {
  public:
-  explicit EverythingEq(const iplug::InstanceInfo& info);
-  ~EverythingEq() override;
+  explicit AllStopsEq(const iplug::InstanceInfo& info);
+  ~AllStopsEq() override;
 
   void SetValuesGesture(const ParamValues& values) override {
     ApplyValues(values);
@@ -213,4 +213,4 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_EVERYTHING_EQ_H_
+#endif  // ALLSTOPSEQ_PLUGIN_EVERYTHING_EQ_H_

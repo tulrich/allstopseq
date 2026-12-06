@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_EDITOR_H_
-#define EVERYTHINGEQ_PLUGIN_UI_EDITOR_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_EDITOR_H_
+#define ALLSTOPSEQ_PLUGIN_UI_EDITOR_H_
 
 #include <array>
 #include <chrono>
@@ -113,7 +113,7 @@ class Editor {
   // Learning a Match curve from the audio, while the editor is open: from
   // Sidechain (the sidechain is the reference, the input the source, both
   // at once), or in two steps, Reference (the input's spectrum, held for
-  // any Everything EQ in the process) then Source (the input against it).
+  // any All Stops EQ in the process) then Source (the input against it).
   // The band's curve follows each second of Sidechain or Source learning.
   enum class Learn { kOff, kSidechain, kReference, kSource };
   void StartLearn(Learn mode, int band);
@@ -220,4 +220,4 @@ class Editor {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_EDITOR_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_EDITOR_H_

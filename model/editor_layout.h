@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_EDITOR_LAYOUT_H_
-#define EVERYTHINGEQ_MODEL_EDITOR_LAYOUT_H_
+#ifndef ALLSTOPSEQ_MODEL_EDITOR_LAYOUT_H_
+#define ALLSTOPSEQ_MODEL_EDITOR_LAYOUT_H_
 
 #include <array>
 #include <vector>
@@ -126,4 +126,4 @@ PanelLayout ComputePanelLayout(const Rect& panel,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_EDITOR_LAYOUT_H_
+#endif  // ALLSTOPSEQ_MODEL_EDITOR_LAYOUT_H_

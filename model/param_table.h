@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_PARAM_TABLE_H_
-#define EVERYTHINGEQ_MODEL_PARAM_TABLE_H_
+#ifndef ALLSTOPSEQ_MODEL_PARAM_TABLE_H_
+#define ALLSTOPSEQ_MODEL_PARAM_TABLE_H_
 
 #include <array>
 #include <optional>
@@ -168,4 +168,4 @@ std::optional<double> ParseSlotText(const ParamValues& values, int id,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_PARAM_TABLE_H_
+#endif  // ALLSTOPSEQ_MODEL_PARAM_TABLE_H_

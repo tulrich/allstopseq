@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_BANDS_MATCH_H_
-#define EVERYTHINGEQ_DSP_BANDS_MATCH_H_
+#ifndef ALLSTOPSEQ_DSP_BANDS_MATCH_H_
+#define ALLSTOPSEQ_DSP_BANDS_MATCH_H_
 
 #include <array>
 
@@ -66,4 +66,4 @@ BandDesign DesignMatch(const MatchCurve& curve, double shift, double amount,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_BANDS_MATCH_H_
+#endif  // ALLSTOPSEQ_DSP_BANDS_MATCH_H_

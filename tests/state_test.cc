@@ -91,7 +91,7 @@ TEST_CASE("Invalid state is rejected", "[state]") {
 
 TEST_CASE("State tolerates missing, unknown and out-of-range keys", "[state]") {
   const std::optional<ParamValues> v = DeserializeState(R"({
-      "format": "everythingeq-state", "version": 1,
+      "format": "allstopseq-state", "version": 1,
       "params": {"band2.type": 7, "band2.x": 3.5, "global.output_gain_db": -99,
                  "band1.dyn_group": 2.4, "future.param": 1}})");
   REQUIRE(v.has_value());
@@ -154,7 +154,7 @@ TEST_CASE("Preset files save, load and list", "[presets]") {
   REQUIRE_FALSE(LoadPresetFile(dir / "notes.txt", &error));
   REQUIRE_FALSE(error.empty());
   REQUIRE_FALSE(ParsePreset(
-      R"({"format": "everythingeq-preset", "version": 1,
+      R"({"format": "allstopseq-preset", "version": 1,
           "params": {"bands": [{"type": "Bogus"}]}})",
       &error));
 }
@@ -187,7 +187,7 @@ TEST_CASE("State carries the current preset reference", "[state]") {
 
   // A malformed reference is ignored rather than rejecting the state.
   REQUIRE(DeserializeState(
-      R"({"format": "everythingeq-state", "version": 4, "params": {},
+      R"({"format": "allstopseq-state", "version": 4, "params": {},
           "preset": {"name": 3, "user": "yes"}})",
       &ref));
   REQUIRE(ref.name.empty());

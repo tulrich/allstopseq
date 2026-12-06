@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_BANDS_BAND_DESIGN_H_
-#define EVERYTHINGEQ_DSP_BANDS_BAND_DESIGN_H_
+#ifndef ALLSTOPSEQ_DSP_BANDS_BAND_DESIGN_H_
+#define ALLSTOPSEQ_DSP_BANDS_BAND_DESIGN_H_
 
 #include <array>
 #include <complex>
@@ -120,4 +120,4 @@ std::complex<double> DetectorResponse(const DetectorDesign& d, double freq_hz,
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_BANDS_BAND_DESIGN_H_
+#endif  // ALLSTOPSEQ_DSP_BANDS_BAND_DESIGN_H_

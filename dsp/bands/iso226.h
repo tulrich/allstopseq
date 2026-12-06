@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_BANDS_ISO226_H_
-#define EVERYTHINGEQ_DSP_BANDS_ISO226_H_
+#ifndef ALLSTOPSEQ_DSP_BANDS_ISO226_H_
+#define ALLSTOPSEQ_DSP_BANDS_ISO226_H_
 
 #include <array>
 
@@ -22,4 +22,4 @@ double CompensationPerPhon(int index);
 
 }  // namespace eeq::iso226
 
-#endif  // EVERYTHINGEQ_DSP_BANDS_ISO226_H_
+#endif  // ALLSTOPSEQ_DSP_BANDS_ISO226_H_

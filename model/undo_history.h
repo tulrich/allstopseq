@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_MODEL_UNDO_HISTORY_H_
-#define EVERYTHINGEQ_MODEL_UNDO_HISTORY_H_
+#ifndef ALLSTOPSEQ_MODEL_UNDO_HISTORY_H_
+#define ALLSTOPSEQ_MODEL_UNDO_HISTORY_H_
 
 #include <cstddef>
 #include <deque>
@@ -57,4 +57,4 @@ class UndoHistory {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_MODEL_UNDO_HISTORY_H_
+#endif  // ALLSTOPSEQ_MODEL_UNDO_HISTORY_H_

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(EverythingEQ VERSION 0.1.0)
+project(AllStopsEQ VERSION 0.1.0)
 
 # The plugin is a separate CMake project from the DSP library and tests,
 # because iPlug2.cmake sets global state (C++ standard, MSVC static runtime)
@@ -16,7 +16,7 @@ endif()
 set(IPLUG_DEPLOY_PLUGINS OFF CACHE BOOL "Handled by EEQ_INSTALL_PLUGINS" FORCE)
 option(EEQ_INSTALL_PLUGINS "Copy built plugins into the per-user plug-in folders" OFF)
 # Experimental: an AUv3 app extension embedded in the standalone app
-# (macOS). It registers as a separate component ('EvE3') so it can sit
+# (macOS). It registers as a separate component ('AsE3') so it can sit
 # beside the AUv2.
 option(EEQ_AUV3 "Build the AUv3 app extension (macOS, experimental)" OFF)
 
@@ -41,8 +41,8 @@ iplug_add_plugin(${PROJECT_NAME}
   SOURCES
     audio_diagnostics.cc
     audio_diagnostics.h
-    everything_eq.cc
-    everything_eq.h
+    all_stops_eq.cc
+    all_stops_eq.h
     ui/band_ribbon.h
     ui/choice_field.h
     ui/detector_scope.h
@@ -71,18 +71,18 @@ if(APPLE)
   # them on every build, then signs inside out (the extension must be
   # sandboxed to load).
   if(EEQ_AUV3 AND TARGET ${PROJECT_NAME}-app)
-    set(_app "${CMAKE_BINARY_DIR}/out/EverythingEQ.app")
-    set(_fw "${_app}/Contents/Frameworks/EverythingEQAU.framework")
-    set(_appex "${_app}/Contents/PlugIns/EverythingEQAUv3.appex")
+    set(_app "${CMAKE_BINARY_DIR}/out/AllStopsEQ.app")
+    set(_fw "${_app}/Contents/Frameworks/AllStopsEQAU.framework")
+    set(_appex "${_app}/Contents/PlugIns/AllStopsEQAUv3.appex")
     add_custom_target(${PROJECT_NAME}-auv3-embed ALL
       COMMAND ${CMAKE_COMMAND} -E rm -rf "${_fw}" "${_appex}"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${_app}/Contents/Frameworks"
         "${_app}/Contents/PlugIns"
-      COMMAND cp -R "${CMAKE_BINARY_DIR}/out/EverythingEQAU.framework" "${_fw}"
-      COMMAND cp -R "${CMAKE_BINARY_DIR}/out/EverythingEQAUv3.appex" "${_appex}"
+      COMMAND cp -R "${CMAKE_BINARY_DIR}/out/AllStopsEQAU.framework" "${_fw}"
+      COMMAND cp -R "${CMAKE_BINARY_DIR}/out/AllStopsEQAUv3.appex" "${_appex}"
       COMMAND codesign --force --sign - --timestamp=none "${_fw}"
       COMMAND codesign --force --sign - --timestamp=none
-        --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/resources/EverythingEQ-AUv3.entitlements"
+        --entitlements "${CMAKE_CURRENT_SOURCE_DIR}/resources/AllStopsEQ-AUv3.entitlements"
         "${_appex}"
       COMMAND codesign --force --sign - --timestamp=none "${_app}"
       COMMENT "Embedding and signing the AUv3"
@@ -99,10 +99,10 @@ if(APPLE)
       INSTALL_RPATH "@executable_path/../../../../Frameworks")
   endif()
 
-  set(_plugins "au|EverythingEQ.component|Components"
-               "vst3|EverythingEQ.vst3|VST3"
-               "clap|EverythingEQ.clap|CLAP"
-               "app|EverythingEQ.app|")
+  set(_plugins "au|AllStopsEQ.component|Components"
+               "vst3|AllStopsEQ.vst3|VST3"
+               "clap|AllStopsEQ.clap|CLAP"
+               "app|AllStopsEQ.app|")
   foreach(_entry IN LISTS _plugins)
     string(REPLACE "|" ";" _entry "${_entry}")
     list(GET _entry 0 _suffix)

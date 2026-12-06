@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_DYNAMICS_TRACKER_H_
-#define EVERYTHINGEQ_DSP_DYNAMICS_TRACKER_H_
+#ifndef ALLSTOPSEQ_DSP_DYNAMICS_TRACKER_H_
+#define ALLSTOPSEQ_DSP_DYNAMICS_TRACKER_H_
 
 #include <array>
 #include <vector>
@@ -94,4 +94,4 @@ class Tracker {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_DYNAMICS_TRACKER_H_
+#endif  // ALLSTOPSEQ_DSP_DYNAMICS_TRACKER_H_

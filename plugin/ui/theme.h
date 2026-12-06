@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_PLUGIN_UI_THEME_H_
-#define EVERYTHINGEQ_PLUGIN_UI_THEME_H_
+#ifndef ALLSTOPSEQ_PLUGIN_UI_THEME_H_
+#define ALLSTOPSEQ_PLUGIN_UI_THEME_H_
 
 #include <cmath>
 
@@ -84,4 +84,4 @@ inline ig::IVec2 Polar(float cx, float cy, float r, float degrees) {
 
 }  // namespace eeq::theme
 
-#endif  // EVERYTHINGEQ_PLUGIN_UI_THEME_H_
+#endif  // ALLSTOPSEQ_PLUGIN_UI_THEME_H_

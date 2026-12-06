@@ -1,24 +1,24 @@
-#define PLUG_NAME "Everything EQ"
+#define PLUG_NAME "All Stops EQ"
 #define PLUG_MFR "tulrich"
 #define PLUG_VERSION_HEX 0x00000100
 #define PLUG_VERSION_STR "0.1.0"
 #if defined(AUv3_API)
 // The AUv3 is a separate component, so it can sit beside the AUv2.
-#define PLUG_UNIQUE_ID 'EvE3'
+#define PLUG_UNIQUE_ID 'AsE3'
 #else
-#define PLUG_UNIQUE_ID 'EvEQ'
+#define PLUG_UNIQUE_ID 'AsEQ'
 #endif
 #define PLUG_MFR_ID 'Tulr'
 #define PLUG_URL_STR "https://github.com/tulrich/everythingeq"
 #define PLUG_EMAIL_STR ""
 #define PLUG_COPYRIGHT_STR "Copyright 2026 Thatcher Ulrich"
-#define PLUG_CLASS_NAME eeq::EverythingEq
+#define PLUG_CLASS_NAME eeq::AllStopsEq
 
-#define BUNDLE_NAME "EverythingEQ"
+#define BUNDLE_NAME "AllStopsEQ"
 #define BUNDLE_MFR "tulrich"
 #define BUNDLE_DOMAIN "com"
 
-#define SHARED_RESOURCES_SUBPATH "EverythingEQ"
+#define SHARED_RESOURCES_SUBPATH "AllStopsEQ"
 
 // Main input - output, with an optional mono or stereo sidechain bus
 // (ABOUT.md D10): mono -> mono, mono -> stereo, stereo -> stereo.
@@ -53,16 +53,16 @@
 #define PLUG_SHARED_RESOURCES 0
 #define PLUG_HOST_RESIZE 1
 
-#define AUV2_ENTRY EverythingEQ_Entry
-#define AUV2_ENTRY_STR "EverythingEQ_Entry"
-#define AUV2_FACTORY EverythingEQ_Factory
-#define AUV2_VIEW_CLASS EverythingEQ_View
-#define AUV2_VIEW_CLASS_STR "EverythingEQ_View"
+#define AUV2_ENTRY AllStopsEQ_Entry
+#define AUV2_ENTRY_STR "AllStopsEQ_Entry"
+#define AUV2_FACTORY AllStopsEQ_Factory
+#define AUV2_VIEW_CLASS AllStopsEQ_View
+#define AUV2_VIEW_CLASS_STR "AllStopsEQ_View"
 
-#define AAX_TYPE_IDS 'EEQ1', 'EEQ2'
-#define AAX_TYPE_IDS_AUDIOSUITE 'EEA1', 'EEA2'
+#define AAX_TYPE_IDS 'ASQ1', 'ASQ2'
+#define AAX_TYPE_IDS_AUDIOSUITE 'ASA1', 'ASA2'
 #define AAX_PLUG_MFR_STR "tulrich"
-#define AAX_PLUG_NAME_STR "Everything EQ\nEvEQ"
+#define AAX_PLUG_NAME_STR "All Stops EQ\nAsEQ"
 #define AAX_PLUG_CATEGORY_STR "EQ"
 #define AAX_DOES_AUDIOSUITE 0
 

@@ -1,5 +1,5 @@
-#ifndef EVERYTHINGEQ_DSP_SVF_SVF_H_
-#define EVERYTHINGEQ_DSP_SVF_SVF_H_
+#ifndef ALLSTOPSEQ_DSP_SVF_SVF_H_
+#define ALLSTOPSEQ_DSP_SVF_SVF_H_
 
 #include <algorithm>
 #include <cmath>
@@ -254,4 +254,4 @@ class StereoSvfCell {
 
 }  // namespace eeq
 
-#endif  // EVERYTHINGEQ_DSP_SVF_SVF_H_
+#endif  // ALLSTOPSEQ_DSP_SVF_SVF_H_

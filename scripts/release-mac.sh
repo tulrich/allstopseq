@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds a signed, notarized macOS installer:  dist/EverythingEQ-<version>.pkg
+# Builds a signed, notarized macOS installer:  dist/AllStopsEQ-<version>.pkg
 #
-#   /Applications/EverythingEQ.app            standalone app + AUv3 extension
+#   /Applications/AllStopsEQ.app            standalone app + AUv3 extension
 #   /Library/Audio/Plug-Ins/Components/       AUv2
 #   /Library/Audio/Plug-Ins/VST3/, CLAP/      VST3, CLAP
 #
@@ -44,8 +44,8 @@ if [ "$NOTARIZE" = 1 ]; then
     { echo "notarytool profile '$PROFILE' doesn't work" >&2; exit 1; }
 fi
 
-VERSION="$(sed -n 's/^project(EverythingEQ VERSION \([0-9.]*\)).*/\1/p' "$ROOT/plugin/CMakeLists.txt")"
-echo "== Everything EQ $VERSION, signing as: $APP_ID"
+VERSION="$(sed -n 's/^project(AllStopsEQ VERSION \([0-9.]*\)).*/\1/p' "$ROOT/plugin/CMakeLists.txt")"
+echo "== All Stops EQ $VERSION, signing as: $APP_ID"
 
 # --- Build -------------------------------------------------------------------
 cmake -G Ninja -S "$ROOT/plugin" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
@@ -56,10 +56,10 @@ cmake --build "$BUILD"
 STAGE="$BUILD/release"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/roots"/{app,au,vst3,clap} "$STAGE/pkgs"
-ditto "$BUILD/out/EverythingEQ.app" "$STAGE/roots/app/EverythingEQ.app"
-ditto "$BUILD/out/EverythingEQ.component" "$STAGE/roots/au/EverythingEQ.component"
-ditto "$BUILD/out/EverythingEQ.vst3" "$STAGE/roots/vst3/EverythingEQ.vst3"
-ditto "$BUILD/out/EverythingEQ.clap" "$STAGE/roots/clap/EverythingEQ.clap"
+ditto "$BUILD/out/AllStopsEQ.app" "$STAGE/roots/app/AllStopsEQ.app"
+ditto "$BUILD/out/AllStopsEQ.component" "$STAGE/roots/au/AllStopsEQ.component"
+ditto "$BUILD/out/AllStopsEQ.vst3" "$STAGE/roots/vst3/AllStopsEQ.vst3"
+ditto "$BUILD/out/AllStopsEQ.clap" "$STAGE/roots/clap/AllStopsEQ.clap"
 
 # The licenses travel inside every bundle (before signing seals them).
 for b in "$STAGE"/roots/*/*; do
@@ -72,15 +72,15 @@ sign() {  # sign <path> [codesign args…]
   local path="$1"; shift
   codesign --force --sign "$APP_ID" --options runtime --timestamp "$@" "$path"
 }
-APP="$STAGE/roots/app/EverythingEQ.app"
+APP="$STAGE/roots/app/AllStopsEQ.app"
 # Inside out: the AUv3's framework, then its (sandboxed) extension, then the app.
-sign "$APP/Contents/Frameworks/EverythingEQAU.framework"
-sign "$APP/Contents/PlugIns/EverythingEQAUv3.appex" \
-  --entitlements "$RES/EverythingEQ-AUv3.entitlements"
-sign "$APP" --entitlements "$RES/EverythingEQ-app.entitlements"
-sign "$STAGE/roots/au/EverythingEQ.component"
-sign "$STAGE/roots/vst3/EverythingEQ.vst3"
-sign "$STAGE/roots/clap/EverythingEQ.clap"
+sign "$APP/Contents/Frameworks/AllStopsEQAU.framework"
+sign "$APP/Contents/PlugIns/AllStopsEQAUv3.appex" \
+  --entitlements "$RES/AllStopsEQ-AUv3.entitlements"
+sign "$APP" --entitlements "$RES/AllStopsEQ-app.entitlements"
+sign "$STAGE/roots/au/AllStopsEQ.component"
+sign "$STAGE/roots/vst3/AllStopsEQ.vst3"
+sign "$STAGE/roots/clap/AllStopsEQ.clap"
 
 for b in "$APP" "$STAGE"/roots/{au,vst3,clap}/*; do
   codesign --verify --deep --strict "$b"
@@ -101,7 +101,7 @@ component() {  # component <name> <install-location>
     i=$((i + 1))
   done
   pkgbuild --root "$STAGE/roots/$name" --component-plist "$plist" \
-    --identifier "com.tulrich.pkg.EverythingEQ.$name" --version "$VERSION" \
+    --identifier "com.tulrich.pkg.AllStopsEQ.$name" --version "$VERSION" \
     --install-location "$dest" "$STAGE/pkgs/$name.pkg"
 }
 component app /Applications
@@ -112,15 +112,15 @@ component clap /Library/Audio/Plug-Ins/CLAP
 choice() {  # choice <name> <title> <description>
   cat <<EOF
   <choice id="$1" title="$2" description="$3">
-    <pkg-ref id="com.tulrich.pkg.EverythingEQ.$1"/>
+    <pkg-ref id="com.tulrich.pkg.AllStopsEQ.$1"/>
   </choice>
-  <pkg-ref id="com.tulrich.pkg.EverythingEQ.$1" version="$VERSION" onConclusion="none">$1.pkg</pkg-ref>
+  <pkg-ref id="com.tulrich.pkg.AllStopsEQ.$1" version="$VERSION" onConclusion="none">$1.pkg</pkg-ref>
 EOF
 }
 cat > "$STAGE/distribution.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>Everything EQ $VERSION</title>
+  <title>All Stops EQ $VERSION</title>
   <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <domains enable_localSystem="true"/>
   <volume-check>
@@ -140,7 +140,7 @@ $(choice clap "CLAP" "For CLAP hosts.")
 EOF
 
 DIST="$ROOT/dist"
-PKG="$DIST/EverythingEQ-$VERSION.pkg"
+PKG="$DIST/AllStopsEQ-$VERSION.pkg"
 mkdir -p "$DIST"
 productbuild --distribution "$STAGE/distribution.xml" --package-path "$STAGE/pkgs" \
   --sign "$INST_ID" --timestamp "$PKG"
