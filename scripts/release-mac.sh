@@ -61,6 +61,11 @@ ditto "$BUILD/out/EverythingEQ.component" "$STAGE/roots/au/EverythingEQ.componen
 ditto "$BUILD/out/EverythingEQ.vst3" "$STAGE/roots/vst3/EverythingEQ.vst3"
 ditto "$BUILD/out/EverythingEQ.clap" "$STAGE/roots/clap/EverythingEQ.clap"
 
+# The licenses travel inside every bundle (before signing seals them).
+for b in "$STAGE"/roots/*/*; do
+  cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$b/Contents/Resources/"
+done
+
 sign() {  # sign <path> [codesign args…]
   local path="$1"; shift
   codesign --force --sign "$APP_ID" --options runtime --timestamp "$@" "$path"

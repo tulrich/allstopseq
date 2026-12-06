@@ -212,7 +212,7 @@ scripts/             dependency setup, plugin validation, iPlug2 patches
 1. **CPU budget:** worst case (8 bands × 4 cells, 4 groups, stereo, 48 kHz, 64-sample buffers) under 2% of one Apple M1 core. Profile and optimize (SIMD across stereo channels) only if the budget is missed.
 2. Edge cases: buffer size 1 and odd sizes, sample-rate changes, silence and DC, extreme parameters, rapid type switching.
 3. Host testing: manual in Logic on macOS (all layouts, sidechain, lookahead/PDC, automation, presets, state recall across project reloads). VST3 and CLAP rely on the validators in CI; Windows has no manual testing.
-4. Packaging (D11): a tag-triggered release workflow that builds and validates, then attaches zips to a GitHub Release. macOS: universal AU/VST3/CLAP bundles, ad-hoc signed, with install instructions (copy to `~/Library/Audio/Plug-Ins/...`, clear the quarantine flag with `xattr -dr com.apple.quarantine`, and run `killall -9 AudioComponentRegistrar` if Logic doesn't see the AU). Windows: VST3/CLAP zip. User manual derived from ABOUT.md, in the repo or GitHub Pages. If a Developer ID turns up later, add signing and notarization as an optional workflow step.
+4. Packaging (D11): macOS releases are built locally with `scripts/release-mac.sh` (universal; Developer ID–signed, notarized `.pkg` with the app + AUv3, AUv2, VST3 and CLAP), then attached to a GitHub Release with `gh release create`. Signing stays off CI, so no certificates live on GitHub. **v0.1.0 (2026-12-06):** first public pre-release, macOS only. Still to do: a Windows VST3/CLAP zip (from the CI build, unsigned, so SmartScreen will warn) once it has been tried on Windows; a user manual derived from ABOUT.md.
 
 ## Milestones
 | Milestone | Contents | Demo |
@@ -229,7 +229,7 @@ scripts/             dependency setup, plugin validation, iPlug2 patches
 * **Fletcher-Munson fit quality with only 3 cells:** if the fit error is too high, allow a 4th cell (the slot already supports 4).
 * **Narrow dynamic vowel notches can modulate audibly ("zipper" or AM sidebands) at fast attack times:** mitigate with a minimum effective attack per band type, validated by listening tests.
 * **Parameter count (~200):** check host automation-list usability; group names by band/group prefix.
-* **Unsigned macOS builds:** Gatekeeper blocks quarantined downloads, which puts off less technical users. Mitigated by clear install notes; Developer ID notarization ($99/yr) fixes it outright if wanted later.
+* **Unsigned builds:** solved on macOS (Developer ID, notarized `.pkg`, 2026-12). Windows builds would still be unsigned, and SmartScreen warns on those.
 * **No manual testing outside Logic:** VST3/CLAP sidechain and layout behavior in other hosts is covered only by validators. Rely on user bug reports after release, and consider Reaper's free evaluation on macOS.
 
 ## Open items (not blocking M0–M2)
