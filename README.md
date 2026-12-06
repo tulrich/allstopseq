@@ -25,7 +25,7 @@ I've only tested in Logic so far but it targets Windows and Mac, VST and AU etc.
 ## Install (macOS)
 
 Download `AllStopsEQ-<version>.pkg` from
-[Releases](https://github.com/tulrich/everythingeq/releases) and open it. It's
+[Releases](https://github.com/tulrich/allstopseq/releases) and open it. It's
 signed and notarized, so it installs without Gatekeeper warnings. It installs:
 
 | Format | Location |
@@ -51,7 +51,7 @@ Early and in beta. It has been used in Logic Pro on Apple Silicon; the VST3
 and CLAP versions pass the standard plugin validators but haven't been tried
 in other hosts yet. Windows builds and passes the same tests and validators
 in CI, but isn't released yet. Bug reports are welcome in
-[Issues](https://github.com/tulrich/everythingeq/issues).
+[Issues](https://github.com/tulrich/allstopseq/issues).
 
 `ABOUT.md` is the detailed design and reference: every band type, the
 dynamics engine, the routing and the UI.

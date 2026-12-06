@@ -9,7 +9,7 @@
 #define PLUG_UNIQUE_ID 'AsEQ'
 #endif
 #define PLUG_MFR_ID 'Tulr'
-#define PLUG_URL_STR "https://github.com/tulrich/everythingeq"
+#define PLUG_URL_STR "https://github.com/tulrich/allstopseq"
 #define PLUG_EMAIL_STR ""
 #define PLUG_COPYRIGHT_STR "Copyright 2026 Thatcher Ulrich"
 #define PLUG_CLASS_NAME eeq::AllStopsEq
@@ -67,8 +67,8 @@
 #define AAX_DOES_AUDIOSUITE 0
 
 #define VST3_SUBCATEGORY "Fx|EQ"
-#define CLAP_MANUAL_URL "https://github.com/tulrich/everythingeq"
-#define CLAP_SUPPORT_URL "https://github.com/tulrich/everythingeq/issues"
+#define CLAP_MANUAL_URL "https://github.com/tulrich/allstopseq"
+#define CLAP_SUPPORT_URL "https://github.com/tulrich/allstopseq/issues"
 #define CLAP_DESCRIPTION "Dynamic tone and routing EQ"
 #define CLAP_FEATURES "audio-effect", "equalizer", "filter"
 
