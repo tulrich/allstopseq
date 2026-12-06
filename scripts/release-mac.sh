@@ -65,6 +65,8 @@ ditto "$BUILD/out/EverythingEQ.clap" "$STAGE/roots/clap/EverythingEQ.clap"
 for b in "$STAGE"/roots/*/*; do
   cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$b/Contents/Resources/"
 done
+# No extended attributes (they'd ship as "._" files in the package).
+xattr -cr "$STAGE/roots"
 
 sign() {  # sign <path> [codesign args…]
   local path="$1"; shift
