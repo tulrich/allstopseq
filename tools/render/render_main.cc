@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
@@ -139,7 +140,7 @@ int RenderMain(int argc, char** argv) {
   const bool has_sc = j.contains("sidechain");
   if (has_sc) sc = LoadSource(j["sidechain"], fs, seconds, base_dir);
 
-  Engine engine;
+  const auto engine = std::make_unique<Engine>();
   // Parameters: an optional preset file, then optional overrides.
   EngineParams params;
   if (j.contains("preset")) {
@@ -150,8 +151,8 @@ int RenderMain(int argc, char** argv) {
     params = preset->params;
   }
   ApplyEngineParamsJson(j.value("params", json::object()), params);
-  engine.SetParams(params);
-  engine.Prepare(fs);
+  engine->SetParams(params);
+  engine->Prepare(fs);
 
   wav::Audio out;
   out.sample_rate = fs;
@@ -172,13 +173,13 @@ int RenderMain(int argc, char** argv) {
     const float* sp[2] = {nullptr, nullptr};
     if (has_sc && pos + n <= sc.l.size())
       sp[0] = sc.l.data() + pos, sp[1] = sc.r.data() + pos;
-    engine.Process(ip, sp[0] ? sp : nullptr, op, n);
+    engine->Process(ip, sp[0] ? sp : nullptr, op, n);
     if (probe.is_open()) {
       probe << pos / fs;
       for (int g = 0; g < kNumGroups; ++g)
-        probe << "," << engine.group(g).control(0) << ","
-              << engine.group(g).trigger(0) << ","
-              << engine.group(g).effective_threshold();
+        probe << "," << engine->group(g).control(0) << ","
+              << engine->group(g).trigger(0) << ","
+              << engine->group(g).effective_threshold();
       probe << "\n";
     }
   }

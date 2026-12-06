@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <complex>
 #include <fstream>
+#include <memory>
 #include <random>
 #include <set>
 #include <string>
@@ -198,15 +199,15 @@ TEST_CASE("Mono output ignores Chan", "[params]") {
   // dual-mono signal with the band on both channels.
   Stereo x = Noise(24000, 0.5, 30);
   x.r = x.l;
-  Engine e;
-  e.SetParams(mono);
-  e.Prepare(48000.0);
-  const Stereo y = Run(e, x);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(mono);
+  e->Prepare(48000.0);
+  const Stereo y = Run(*e, x);
   v[BandParamId(0, BandField::kChan)] = static_cast<int>(Chan::kStereo);
-  Engine ref;
-  ref.SetParams(BuildEngineParams(v, false));
-  ref.Prepare(48000.0);
-  const Stereo z = Run(ref, x);
+  const auto ref = std::make_unique<Engine>();
+  ref->SetParams(BuildEngineParams(v, false));
+  ref->Prepare(48000.0);
+  const Stereo z = Run(*ref, x);
   REQUIRE(MaxAbsDiff(y, z) == 0.0);
 }
 
@@ -224,10 +225,10 @@ TEST_CASE("Mono output plays Split L/R as split side plus residual",
 
   Stereo x = Noise(24000, 0.5, 31);
   x.r = x.l;
-  Engine e;
-  e.SetParams(mono);
-  e.Prepare(48000.0);
-  const Stereo y = Run(e, x);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(mono);
+  e->Prepare(48000.0);
+  const Stereo y = Run(*e, x);
   // With bands 5-8 flat, the split side and the residual add back up to the
   // input.
   REQUIRE(MaxAbsDiff(y, x) < 1e-5);
@@ -236,14 +237,14 @@ TEST_CASE("Mono output plays Split L/R as split side plus residual",
   v[BandParamId(kSplitBands, BandField::kType)] =
       static_cast<int>(BandType::kHighShelf);
   v[BandParamId(kSplitBands, BandField::kY)] = 0.3;  // -6 dB
-  Engine e2;
-  e2.SetParams(BuildEngineParams(v, true));
-  e2.Prepare(48000.0);
-  const Stereo y2 = Run(e2, x);
-  Engine ref;
-  ref.SetParams(BuildEngineParams(v, false));
-  ref.Prepare(48000.0);
-  const Stereo z = Run(ref, x);
+  const auto e2 = std::make_unique<Engine>();
+  e2->SetParams(BuildEngineParams(v, true));
+  e2->Prepare(48000.0);
+  const Stereo y2 = Run(*e2, x);
+  const auto ref = std::make_unique<Engine>();
+  ref->SetParams(BuildEngineParams(v, false));
+  ref->Prepare(48000.0);
+  const Stereo z = Run(*ref, x);
   Stereo sum = z;
   for (size_t i = 0; i < sum.l.size(); ++i)
     sum.l[i] = sum.r[i] = z.l[i] + z.r[i];
@@ -406,12 +407,12 @@ TEST_CASE("The default band layout is transparent", "[params]") {
   const EngineParams p = BuildEngineParams(DefaultParamValues(), false);
   const Stereo x = Noise(48000, 0.5, 3);
   Stereo y(x.size());
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(48000.0);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(48000.0);
   const float* in[2] = {x.l.data(), x.r.data()};
   float* out[2] = {y.l.data(), y.r.data()};
-  e.Process(in, nullptr, out, static_cast<int>(x.size()));
+  e->Process(in, nullptr, out, static_cast<int>(x.size()));
   REQUIRE(MaxAbsDiff(y, x) < 1e-6);
 }
 

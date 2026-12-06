@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cfloat>
+#include <memory>
 
 #include "tests/test_util.h"
 
@@ -141,18 +142,18 @@ TEST_CASE("Fast audio-rate modulation stays bounded", "[svf]") {
 
 TEST_CASE("Silence after noise decays without denormals", "[svf]") {
   const double fs = 48000.0;
-  Engine e;
+  const auto e = std::make_unique<Engine>();
   EngineParams p;
   p.bands[0] = {BandType::kPeak, 40.0, 12.0, 8.0};
   p.bands[1] = {BandType::kLp, 100.0, 0.0, kButterworthQ, kSlope24};
   p.bands[2] = {BandType::kVowel, 2.0, 9.0, 1.0};
-  e.SetParams(p);
-  e.Prepare(fs);
+  e->SetParams(p);
+  e->Prepare(fs);
   Stereo x(static_cast<size_t>(fs * 11));
   const Stereo n = Noise(static_cast<size_t>(fs), 1.0, 2);
   std::copy(n.l.begin(), n.l.end(), x.l.begin());
   std::copy(n.r.begin(), n.r.end(), x.r.begin());
-  const Stereo y = Run(e, x);
+  const Stereo y = Run(*e, x);
   REQUIRE(AllFinite(y));
   for (size_t i = static_cast<size_t>(fs * 10); i < y.size(); ++i) {
     REQUIRE((y.l[i] == 0.0f || std::abs(y.l[i]) >= FLT_MIN));

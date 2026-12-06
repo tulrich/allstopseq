@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
+#include <memory>
 #include <random>
 
 #include "model/presets.h"
@@ -44,12 +45,12 @@ EngineParams RandomChain(std::mt19937& rng) {
 TEST_CASE("Chain response matches the engine's impulse response", "[curves]") {
   std::mt19937 rng(GENERATE(range(1u, 16u)));
   const EngineParams p = RandomChain(rng);
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
   Stereo impulse(static_cast<size_t>(kFs));
   impulse.l[0] = impulse.r[0] = 1.0f;
-  const Stereo y = Run(e, impulse);
+  const Stereo y = Run(*e, impulse);
   const std::vector<double> h(y.l.begin(), y.l.end());
 
   const std::vector<double> freqs = DisplayFrequencies(64, 20.0, 20000.0);
@@ -72,10 +73,10 @@ TEST_CASE("Chain response matches the engine's impulse response", "[curves]") {
   for (const OutputMode mode : {OutputMode::kSplit, OutputMode::kResidual}) {
     EngineParams q = p;
     q.global.output_mode = mode;
-    Engine es;
-    es.SetParams(q);
-    es.Prepare(kFs);
-    const Stereo ys = Run(es, impulse);
+    const auto es = std::make_unique<Engine>();
+    es->SetParams(q);
+    es->Prepare(kFs);
+    const Stereo ys = Run(*es, impulse);
     const std::vector<double> hs(ys.l.begin(), ys.l.end());
     ComputeChainResponse(q, GroupControls{}, kFs, freqs, curves);
     const std::vector<float>& c =

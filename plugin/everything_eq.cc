@@ -691,9 +691,9 @@ void EverythingEq::OnReset() {
                (LogicFamilyHost() ? " (Logic family)" : "") + ", api " +
                std::to_string(static_cast<int>(GetAPI())));
   for (auto& buffer : scratch_) buffer.assign(max_block, 0.f);
-  engine_.Prepare(GetSampleRate());
+  engine_->Prepare(GetSampleRate());
   gain_match_.Prepare(GetSampleRate());
-  engine_.FadeInFromDry();  // The filters restart from silence.
+  engine_->FadeInFromDry();  // The filters restart from silence.
   params_dirty_ = true;
   UpdateLatency();
   // Logic and GarageBand only re-read AU latency when the transport starts.
@@ -873,7 +873,7 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     params.match = audio_match_;
     params.global.lookahead_ms = lookahead;
     params.global.bypass = params.global.bypass || host_bypassed_;
-    engine_.SetParams(params);
+    engine_->SetParams(params);
     listening_ = params.global.bypass || params.global.delta;
     for (const BandParams& b : params.bands) listening_ |= b.solo;
     for (const GroupParams& g : params.groups) listening_ |= g.sc_listen;
@@ -884,8 +884,8 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
                     std::chrono::steady_clock::now() - rebuild_start)
                     .count()
               : 0;
-  engine_.set_run_idle_groups(editor_open_.load(std::memory_order_relaxed));
-  engine_.Process(in, (sc_l || sc_r) ? sc : nullptr, out, num_frames);
+  engine_->set_run_idle_groups(editor_open_.load(std::memory_order_relaxed));
+  engine_->Process(in, (sc_l || sc_r) ? sc : nullptr, out, num_frames);
   switch (match_command_.exchange(0, std::memory_order_relaxed)) {
     case 1:
       gain_match_.Start();
@@ -907,16 +907,16 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
   for (int b = 0; b < kNumBands; ++b) {
     for (int slot = 0; slot < 2; ++slot) {
       band_controls_[b][slot].store(
-          static_cast<float>(engine_.band_control(b, slot)),
+          static_cast<float>(engine_->band_control(b, slot)),
           std::memory_order_relaxed);
     }
-    const VocoderShape& shape = engine_.vocoder_shape(b);
+    const VocoderShape& shape = engine_->vocoder_shape(b);
     for (int i = 0; i < kVocoderBands; ++i) {
       vocoder_shapes_[b][i].store(shape[i], std::memory_order_relaxed);
     }
   }
   for (int g = 0; g < kNumGroups; ++g) {
-    const DynamicsGroup& group = engine_.group(g);
+    const DynamicsGroup& group = engine_->group(g);
     if (!group.spectral()) continue;
     for (int i = 0; i < kSpectralBands; ++i) {
       group_spectra_[g][i].store(static_cast<float>(group.spectrum().BandDb(i)),
@@ -926,11 +926,11 @@ void EverythingEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
   DetectorFrame frame;
   frame.samples = num_frames;
   for (int g = 0; g < kNumGroups; ++g) {
-    DynamicsGroup& group = engine_.mutable_group(g);
+    DynamicsGroup& group = engine_->mutable_group(g);
     const DynamicsGroup::Meter m = group.TakeMeter();
     // D as the bands following the group apply it (a Gain target's share
     // of its range), or the group's own D when none does.
-    const double activity = engine_.TakeGroupActivity(g);
+    const double activity = engine_->TakeGroupActivity(g);
     group_controls_[g].store(
         static_cast<float>(activity >= 0.0
                                ? activity

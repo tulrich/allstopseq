@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
+#include <memory>
 
 #include "tests/test_util.h"
 
@@ -14,10 +15,10 @@ constexpr double kFs = 48000.0;
 constexpr size_t kLen = 24000;
 
 Stereo Render(const EngineParams& p, const Stereo& x) {
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
-  return Run(e, x);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  return Run(*e, x);
 }
 
 // Random static chain of gain-type and filter-type bands.
@@ -238,8 +239,9 @@ TEST_CASE("Bypass keeps the detectors running and crossfades back",
   p.groups[0].threshold_db = -30.0;
   p.groups[0].release_ms = 1000.0;
   const Stereo wet = Render(p, x);
-  Engine e, ref;
-  for (Engine* engine : {&e, &ref}) {
+  const auto e = std::make_unique<Engine>();
+  const auto ref = std::make_unique<Engine>();
+  for (Engine* engine : {e.get(), ref.get()}) {
     engine->SetParams(p);
     engine->Prepare(kFs);
   }
@@ -249,18 +251,18 @@ TEST_CASE("Bypass keeps the detectors running and crossfades back",
     const float* in[2] = {x.l.data() + from, x.r.data() + from};
     float* out[2] = {y.l.data() + from, y.r.data() + from};
     float* out_ref[2] = {y_ref.l.data() + from, y_ref.r.data() + from};
-    e.Process(in, nullptr, out, static_cast<int>(to - from));
-    ref.Process(in, nullptr, out_ref, static_cast<int>(to - from));
+    e->Process(in, nullptr, out, static_cast<int>(to - from));
+    ref->Process(in, nullptr, out_ref, static_cast<int>(to - from));
   };
   run(0, on);
   p.global.bypass = true;
-  e.SetParams(p);
+  e->SetParams(p);
   run(on, off);
   // The detector ran through the bypass exactly as if it hadn't happened.
-  REQUIRE(e.group(0).control(0) > 0.1);
-  REQUIRE(std::abs(e.group(0).control(0) - ref.group(0).control(0)) < 1e-12);
+  REQUIRE(e->group(0).control(0) > 0.1);
+  REQUIRE(std::abs(e->group(0).control(0) - ref->group(0).control(0)) < 1e-12);
   p.global.bypass = false;
-  e.SetParams(p);
+  e->SetParams(p);
   run(off, kLen);
   // Dry once the fade in is done, with no step at the release, and back to
   // the never-bypassed output once the filters have settled.
@@ -294,15 +296,16 @@ TEST_CASE("A band feeding two band-sum groups filters its input once",
   // Each group hears what it would if the band fed it alone.
   EngineParams only_a = p;
   only_a.bands[0].dyn_b_group = -1;
-  Engine both, ref;
-  for (auto [e, params] : {std::pair{&both, &p}, std::pair{&ref, &only_a}}) {
+  const auto both = std::make_unique<Engine>();
+  const auto ref = std::make_unique<Engine>();
+  for (auto [e, params] : {std::pair{both.get(), &p}, std::pair{ref.get(), &only_a}}) {
     e->SetParams(*params);
     e->Prepare(kFs);
     Run(*e, x);
   }
-  REQUIRE(ref.group(0).trigger(0) > -60.0);
-  REQUIRE(both.group(0).trigger(0) == ref.group(0).trigger(0));
-  REQUIRE(both.group(1).trigger(0) == ref.group(0).trigger(0));
+  REQUIRE(ref->group(0).trigger(0) > -60.0);
+  REQUIRE(both->group(0).trigger(0) == ref->group(0).trigger(0));
+  REQUIRE(both->group(1).trigger(0) == ref->group(0).trigger(0));
 }
 
 TEST_CASE("Groups no band uses can idle without changing the output",
@@ -313,16 +316,17 @@ TEST_CASE("Groups no band uses can idle without changing the output",
   p.bands[0].dyn_group = 0;
   p.bands[0].dyn_range = -12.0;
   for (GroupParams& g : p.groups) g.threshold_db = -40.0;
-  Engine idle, running;
-  idle.set_run_idle_groups(false);
-  for (Engine* e : {&idle, &running}) {
+  const auto idle = std::make_unique<Engine>();
+  const auto running = std::make_unique<Engine>();
+  idle->set_run_idle_groups(false);
+  for (Engine* e : {idle.get(), running.get()}) {
     e->SetParams(p);
     e->Prepare(kFs);
   }
-  REQUIRE(MaxAbsDiff(Run(idle, x), Run(running, x)) == 0.0);
-  REQUIRE(running.group(1).control(0) > 0.5);
-  REQUIRE(idle.group(1).control(0) == 0.0);
-  REQUIRE(idle.group(0).control(0) == running.group(0).control(0));
+  REQUIRE(MaxAbsDiff(Run(*idle, x), Run(*running, x)) == 0.0);
+  REQUIRE(running->group(1).control(0) > 0.5);
+  REQUIRE(idle->group(1).control(0) == 0.0);
+  REQUIRE(idle->group(0).control(0) == running->group(0).control(0));
 }
 
 TEST_CASE("FadeInFromDry starts dry and crossfades to wet", "[routing]") {
@@ -330,14 +334,14 @@ TEST_CASE("FadeInFromDry starts dry and crossfades to wet", "[routing]") {
   EngineParams p;
   p.bands[0] = {BandType::kPeak, 500.0, 12.0, 2.0};
   const Stereo wet = Render(p, x);
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
-  e.FadeInFromDry();
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  e->FadeInFromDry();
   Stereo y(x.size());
   const float* in[2] = {x.l.data(), x.r.data()};
   float* out[2] = {y.l.data(), y.r.data()};
-  e.Process(in, nullptr, out, static_cast<int>(kLen));
+  e->Process(in, nullptr, out, static_cast<int>(kLen));
   // Starts (one ramp step from) dry, is fully wet after the fade, and has no
   // step on the way.
   const size_t fade = static_cast<size_t>(Engine::kBypassFadeMs * kFs / 1000);
@@ -363,13 +367,13 @@ TEST_CASE("Dyn B subscribes a band to its group's Band-Sum detector",
   p.bands[0].dyn_b_range = -6.0;
   p.groups[2].input = DetectorInput::kInternalBandSum;
   p.groups[2].threshold_db = -40.0;
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
-  Run(e, x);
-  REQUIRE(e.group(2).control(0) > 0.9);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  Run(*e, x);
+  REQUIRE(e->group(2).control(0) > 0.9);
   // The band ducked by Dyn B: the 1 kHz tone is about 6 dB down.
-  const Stereo y = Run(e, x);
+  const Stereo y = Run(*e, x);
   double peak = 0.0;
   for (size_t i = kLen / 2; i < kLen; ++i)
     peak = std::max(peak, std::abs(double(y.l[i])));
@@ -401,21 +405,21 @@ TEST_CASE("Flat bands idle, and wake without a jump", "[routing]") {
     const Stereo x = Sine(kLen, 80.0, 0.5, kFs);
     EngineParams p;
     p.bands[2] = {BandType::kPeak, 100.0, start_db, q};
-    Engine e;
-    e.SetParams(p);
-    e.Prepare(kFs);
+    const auto e = std::make_unique<Engine>();
+    e->SetParams(p);
+    e->Prepare(kFs);
     std::vector<float> l(kLen), r(kLen);
     for (size_t pos = 0; pos + kBlock <= kLen; pos += kBlock) {
       if (pos == change) {
-        *idled = e.band(2).idle();
+        *idled = e->band(2).idle();
         p.bands[2].y = 12.0;
-        e.SetParams(p);
+        e->SetParams(p);
       }
       const float* ip[2] = {x.l.data() + pos, x.r.data() + pos};
       float* op[2] = {l.data() + pos, r.data() + pos};
-      e.Process(ip, nullptr, op, kBlock);
+      e->Process(ip, nullptr, op, kBlock);
     }
-    REQUIRE_FALSE(e.band(2).idle());
+    REQUIRE_FALSE(e->band(2).idle());
     if (*idled) {
       for (size_t i = kLen / 4; i < change; ++i) REQUIRE(l[i] == x.l[i]);
     }

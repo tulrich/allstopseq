@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -83,16 +84,16 @@ double Time(const EngineParams& params, const wav::Audio& in,
   double best = 1e30;
   std::vector<float> out_l(in.l.size()), out_r(in.l.size());
   for (int run = 0; run < runs; ++run) {
-    Engine engine;
-    engine.set_run_idle_groups(false);  // As with the editor closed.
-    engine.SetParams(params);
-    engine.Prepare(fs);
+    const auto engine = std::make_unique<Engine>();
+    engine->set_run_idle_groups(false);  // As with the editor closed.
+    engine->SetParams(params);
+    engine->Prepare(fs);
     const auto t0 = std::chrono::steady_clock::now();
     for (size_t pos = 0; pos + block <= in.l.size(); pos += block) {
       const float* ip[2] = {in.l.data() + pos, in.r.data() + pos};
       const float* sp[2] = {sc.l.data() + pos, sc.r.data() + pos};
       float* op[2] = {out_l.data() + pos, out_r.data() + pos};
-      engine.Process(ip, sp, op, block);
+      engine->Process(ip, sp, op, block);
     }
     const auto t1 = std::chrono::steady_clock::now();
     best = std::min(best, std::chrono::duration<double>(t1 - t0).count());

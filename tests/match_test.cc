@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "dsp/common/math.h"
@@ -145,12 +146,12 @@ TEST_CASE("An impulse response loads back as its band's curve", "[match]") {
   EngineParams p;
   p.bands[0] = {BandType::kPeak, 1000.0, 6.0, 1.0};
   p.bands[1] = {BandType::kLowShelf, 120.0, -5.0, 0.7};
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
   Stereo impulse(48000);
   impulse.l[0] = impulse.r[0] = 1.0f;
-  const Stereo ir = Run(e, impulse);
+  const Stereo ir = Run(*e, impulse);
   const std::optional<MatchShape> shape = MatchShapeFromImpulse(ir.l, kFs);
   REQUIRE(shape);
   const MatchCurve c = [&] {
@@ -214,18 +215,18 @@ TEST_CASE("Match bands run in the engine", "[match]") {
   p.bands[0] = {BandType::kMatch, 1.0, 100.0, 12.0};
   const Stereo x = Noise(24000, 0.5, 3);
   // Without a curve the band passes the input.
-  Engine flat;
-  flat.SetParams(p);
-  flat.Prepare(kFs);
-  REQUIRE(MaxAbsDiff(Run(flat, x), x) < 1e-6);
+  const auto flat = std::make_unique<Engine>();
+  flat->SetParams(p);
+  flat->Prepare(kFs);
+  REQUIRE(MaxAbsDiff(Run(*flat, x), x) < 1e-6);
   // With one, a sine comes out at the curve's gain.
   p.match[0] = Curve(Tilt);
   for (double hz : {100.0, 1000.0, 8000.0}) {
     const Stereo x0 = Sine(24000, hz, 0.1, kFs);
-    Engine e;
-    e.SetParams(p);
-    e.Prepare(kFs);
-    const Stereo y = Run(e, Sine(24000, hz, 0.1, kFs));
+    const auto e = std::make_unique<Engine>();
+    e->SetParams(p);
+    e->Prepare(kFs);
+    const Stereo y = Run(*e, Sine(24000, hz, 0.1, kFs));
     const double gain_db = 20.0 * std::log10(Rms(y, 12000) / Rms(x0, 12000));
     CAPTURE(hz);
     REQUIRE(std::abs(gain_db - Tilt(hz)) < 0.6);
@@ -235,11 +236,11 @@ TEST_CASE("Match bands run in the engine", "[match]") {
   p.bands[0].dyn_target = DynTarget::kShape;
   p.bands[0].dyn_range = -100.0;
   p.groups[0].threshold_db = -60.0;
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
   const Stereo x0 = Sine(24000, 8000.0, 0.1, kFs);
-  const Stereo y = Run(e, x0);
+  const Stereo y = Run(*e, x0);
   REQUIRE(std::abs(20.0 * std::log10(Rms(y, 12000) / Rms(x0, 12000))) <
           0.05);
 }

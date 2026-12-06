@@ -124,7 +124,7 @@ class EverythingEq final : public iplug::Plugin, public EditorModel {
   void AccumulatePeak(int meter_channel, const iplug::sample* data,
                       int num_frames);
 
-  Engine engine_;
+  const std::unique_ptr<Engine> engine_ = std::make_unique<Engine>();
   // Logs block timing and glitches to Logs/audio.log beside the presets.
   std::unique_ptr<AudioDiagnostics> diag_;
   // In L/R, SC L/R, out L/R, mono analyzer buffer.

@@ -1,6 +1,7 @@
 // Lookahead (ABOUT.md section 3.B, D9).
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 
 #include "tests/test_util.h"
 
@@ -28,22 +29,22 @@ EngineParams DynamicParams(double lookahead_ms) {
 
 Stereo Render(const EngineParams& p, const Stereo& x,
               const Stereo* sc = nullptr) {
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
-  return Run(e, x, sc, 100);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  return Run(*e, x, sc, 100);
 }
 
 }  // namespace
 
 TEST_CASE("Latency matches the lookahead", "[lookahead]") {
   for (double ms : {0.0, 2.5, 10.0}) {
-    Engine e;
+    const auto e = std::make_unique<Engine>();
     EngineParams p;
     p.global.lookahead_ms = ms;
-    e.SetParams(p);
-    e.Prepare(44100.0);
-    REQUIRE(e.latency_samples() == static_cast<int>(std::lround(ms * 44.1)));
+    e->SetParams(p);
+    e->Prepare(44100.0);
+    REQUIRE(e->latency_samples() == static_cast<int>(std::lround(ms * 44.1)));
   }
 }
 

@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <memory>
 
 #include "dsp/bands/vowel.h"
 #include "dsp/dynamics/dynamics_group.h"
@@ -140,9 +141,9 @@ TEST_CASE("Vocal Vowel Carve preset follows a sung vowel on the sidechain",
     if (p.name == "Vocal Vowel Carve (SC)") preset = &p;
   }
   REQUIRE(preset != nullptr);
-  Engine e;
-  e.SetParams(preset->params);
-  e.Prepare(fs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(preset->params);
+  e->Prepare(fs);
   const std::vector<double> vocal = SungVowel(3.0, 150.0, 0.4, fs);  // EH
   const Stereo guitar = Noise(vocal.size(), 0.2, 4);
   std::vector<float> sc(vocal.begin(), vocal.end());
@@ -150,10 +151,10 @@ TEST_CASE("Vocal Vowel Carve preset follows a sung vowel on the sidechain",
   const float* in[2] = {guitar.l.data(), guitar.r.data()};
   const float* side[2] = {sc.data(), sc.data()};
   float* o[2] = {out.l.data(), out.r.data()};
-  e.Process(in, side, o, static_cast<int>(vocal.size()));
+  e->Process(in, side, o, static_cast<int>(vocal.size()));
   // Group 1 tracks the vowel (D = morph / 4), group 2 the vocal level.
-  REQUIRE(std::abs(e.group(0).control(0) * kVowelMorphMax - 3.0) < 0.35);
-  REQUIRE(e.group(1).control(0) > 0.9);
+  REQUIRE(std::abs(e->group(0).control(0) * kVowelMorphMax - 3.0) < 0.35);
+  REQUIRE(e->group(1).control(0) > 0.9);
 }
 
 TEST_CASE("Talk Box preset follows a sung vowel and opens while singing",
@@ -164,9 +165,9 @@ TEST_CASE("Talk Box preset follows a sung vowel and opens while singing",
     if (p.name == "Talk Box (SC)") preset = &p;
   }
   REQUIRE(preset != nullptr);
-  Engine e;
-  e.SetParams(preset->params);
-  e.Prepare(fs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(preset->params);
+  e->Prepare(fs);
   const std::vector<double> vocal = SungVowel(1.0, 150.0, 0.4, fs);  // OH
   const Stereo keys = Noise(vocal.size(), 0.2, 5);
   std::vector<float> sc(vocal.begin(), vocal.end());
@@ -174,20 +175,20 @@ TEST_CASE("Talk Box preset follows a sung vowel and opens while singing",
   const float* in[2] = {keys.l.data(), keys.r.data()};
   const float* side[2] = {sc.data(), sc.data()};
   float* o[2] = {out.l.data(), out.r.data()};
-  e.Process(in, side, o, static_cast<int>(vocal.size()));
-  REQUIRE(std::abs(e.group(0).control(0) * kVowelMorphMax - 1.0) < 0.35);
-  REQUIRE(e.group(1).control(0) > 0.9);
+  e->Process(in, side, o, static_cast<int>(vocal.size()));
+  REQUIRE(std::abs(e->group(0).control(0) * kVowelMorphMax - 1.0) < 0.35);
+  REQUIRE(e->group(1).control(0) > 0.9);
   // Once the singer stops, the level group closes and the vowel holds.
-  const double held = e.group(0).control(0);
+  const double held = e->group(0).control(0);
   std::vector<float> silence(static_cast<size_t>(0.5 * fs), 0.f);
   const Stereo keys_tail = Noise(silence.size(), 0.2, 6);
   Stereo tail(silence.size());
   const float* tin[2] = {keys_tail.l.data(), keys_tail.r.data()};
   const float* tside[2] = {silence.data(), silence.data()};
   float* to[2] = {tail.l.data(), tail.r.data()};
-  e.Process(tin, tside, to, static_cast<int>(silence.size()));
-  REQUIRE(e.group(1).control(0) < 0.05);
-  REQUIRE(std::abs(e.group(0).control(0) - held) < 1e-9);
+  e->Process(tin, tside, to, static_cast<int>(silence.size()));
+  REQUIRE(e->group(1).control(0) < 0.05);
+  REQUIRE(std::abs(e->group(0).control(0) - held) < 1e-9);
 }
 
 TEST_CASE("Harmonic EQ preset puts band n on harmonic n", "[tracker]") {
@@ -199,21 +200,21 @@ TEST_CASE("Harmonic EQ preset puts band n on harmonic n", "[tracker]") {
   REQUIRE(preset != nullptr);
   const double f0 = GENERATE(55.0, 98.0, 220.0);
   CAPTURE(f0);
-  Engine e;
-  e.SetParams(preset->params);
-  e.Prepare(fs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(preset->params);
+  e->Prepare(fs);
   const std::vector<double> tone = Harmonic(f0, 0.4, fs);
   const std::vector<float> x(tone.begin(), tone.end());
   Stereo out(x.size());
   const float* in[2] = {x.data(), x.data()};
   float* o[2] = {out.l.data(), out.r.data()};
-  e.Process(in, nullptr, o, static_cast<int>(x.size()));
+  e->Process(in, nullptr, o, static_cast<int>(x.size()));
   // Group 1 tracks pitch (Dyn B, Freq), group 2 the level (Dyn A, Gain).
-  REQUIRE(e.group(1).control(0) > 0.9);
+  REQUIRE(e->group(1).control(0) > 0.9);
   for (int b = 0; b < kNumBands; ++b) {
     const BandParams& bp = preset->params.bands[b];
     const ResolvedBand rb =
-        ResolveBand(bp, e.group(1).control(0), e.group(0).control(0), 1.0);
+        ResolveBand(bp, e->group(1).control(0), e->group(0).control(0), 1.0);
     CAPTURE(b, rb.x);
     REQUIRE(std::abs(1200.0 * std::log2(rb.x / (f0 * (b + 1)))) < 10.0);
     REQUIRE(rb.y == 0.0);  // Flat until a Dyn Range is set.

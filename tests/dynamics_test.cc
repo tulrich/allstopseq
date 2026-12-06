@@ -1,6 +1,7 @@
 // Phase 4: dynamics engine (ABOUT.md section 3.B).
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 
 #include "dsp/common/math.h"
 #include "dsp/dynamics/dynamics_group.h"
@@ -37,10 +38,10 @@ const EngineParams& FactoryParams(const std::string& name) {
 
 // Output over input level (dB) of the left channels, over the second half.
 double LevelChangeDb(const EngineParams& params, const Stereo& in) {
-  Engine e;
-  e.SetParams(params);
-  e.Prepare(kFs);
-  const Stereo out = Run(e, in);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(params);
+  e->Prepare(kFs);
+  const Stereo out = Run(*e, in);
   double pin = 0.0, pout = 0.0;
   for (size_t i = in.size() / 2; i < in.size(); ++i) {
     pin += double(in.l[i]) * in.l[i];
@@ -239,7 +240,7 @@ TEST_CASE("Stereo link", "[dynamics]") {
 }
 
 TEST_CASE("Feed-forward band-sum detection cannot latch", "[dynamics]") {
-  Engine e;
+  const auto e = std::make_unique<Engine>();
   EngineParams p;
   p.bands[0] = {BandType::kPeak, 1000.0, 12.0, 2.0};
   p.bands[0].dyn_group = 0;
@@ -248,22 +249,22 @@ TEST_CASE("Feed-forward band-sum detection cannot latch", "[dynamics]") {
   p.groups[0].threshold_db = -30.0;
   p.groups[0].knee_db = 6.0;
   p.groups[0].release_ms = 50.0;
-  e.SetParams(p);
-  e.Prepare(kFs);
+  e->SetParams(p);
+  e->Prepare(kFs);
 
   const size_t len = static_cast<size_t>(60 * kFs);
   Stereo x = Noise(len, 0.25, 12);
   const size_t silence_from = len - static_cast<size_t>(kFs);
   for (size_t i = silence_from; i < len; ++i) x.l[i] = x.r[i] = 0.0f;
-  const Stereo y = Run(e, x);
+  const Stereo y = Run(*e, x);
   REQUIRE(AllFinite(y));
   REQUIRE(MaxAbs(y) < 0.25 * DbToGain(24.0));
-  REQUIRE(e.group(0).control(0) < 1e-3);  // released after the input stops
+  REQUIRE(e->group(0).control(0) < 1e-3);  // released after the input stops
 }
 
 TEST_CASE("Resonant touch-wah sweep stress", "[dynamics]") {
   // Peak +12 dB, Q 6, frequency driven 20 Hz -> 0.45 fs by a 0/1 square-wave D.
-  Engine e;
+  const auto e = std::make_unique<Engine>();
   EngineParams p;
   p.bands[0] = {BandType::kPeak, 20.0, 12.0, 6.0};
   p.bands[0].dyn_group = 0;
@@ -274,8 +275,8 @@ TEST_CASE("Resonant touch-wah sweep stress", "[dynamics]") {
   g.threshold_db = -20.0;
   g.attack_ms = 0.5;
   g.release_ms = 0.5;
-  e.SetParams(p);
-  e.Prepare(kFs);
+  e->SetParams(p);
+  e->Prepare(kFs);
 
   const size_t len = static_cast<size_t>(5 * kFs);
   const Stereo x = Noise(len, 0.5, 13);
@@ -283,14 +284,14 @@ TEST_CASE("Resonant touch-wah sweep stress", "[dynamics]") {
   for (size_t i = 0; i < len; ++i)
     sc.l[i] = sc.r[i] =
         (i / 2400) % 2 ? static_cast<float>(SineAt(i, 0.5)) : 0.0f;
-  const Stereo y = Run(e, x, &sc);
+  const Stereo y = Run(*e, x, &sc);
   REQUIRE(AllFinite(y));
   CAPTURE(MaxAbs(y));
   REQUIRE(MaxAbs(y) < 0.5 * DbToGain(12.0) * 2.0);
 }
 
 TEST_CASE("Vowel morph target sweeps the formants", "[dynamics]") {
-  Engine e;
+  const auto e = std::make_unique<Engine>();
   EngineParams p;
   p.bands[0] = {BandType::kVowel, 0.0, 12.0, 1.0};
   p.bands[0].dyn_group = 0;
@@ -300,15 +301,15 @@ TEST_CASE("Vowel morph target sweeps the formants", "[dynamics]") {
   p.groups[0].threshold_db = -20.0;
   p.groups[0].span_db = 6.0;  // Full sweep 6 dB over; the tone is 11 dB over.
   p.groups[0].attack_ms = 1.0;
-  e.SetParams(p);
-  e.Prepare(kFs);
+  e->SetParams(p);
+  e->Prepare(kFs);
   const size_t len = static_cast<size_t>(0.2 * kFs);
   Stereo sc(len);
   for (size_t i = 0; i < len; ++i)
     sc.l[i] = sc.r[i] = static_cast<float>(SineAt(i, 0.5));
-  Run(e, Stereo(len), &sc);
+  Run(*e, Stereo(len), &sc);
   // Fully triggered: morph 0 + 4 = /i/, so F2 sits at ~2290 Hz.
-  const double f2 = std::atan(e.band(0).design(0).cells[1].g) * kFs / kPi;
+  const double f2 = std::atan(e->band(0).design(0).cells[1].g) * kFs / kPi;
   CAPTURE(f2);
   REQUIRE(std::abs(f2 / 2290.0 - 1.0) < 0.01);
 }
@@ -405,12 +406,12 @@ TEST_CASE("Multiband Bus Compressor compresses each region on its own",
   Stereo mix = Sine(n, 60.0, 0.7, kFs);
   const Stereo top = Sine(n, 10000.0, 0.003, kFs);
   for (size_t i = 0; i < n; ++i) mix.l[i] += top.l[i], mix.r[i] += top.r[i];
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(kFs);
-  Run(e, mix);
-  REQUIRE(e.group(0).control(0) > 0.9);
-  REQUIRE(e.group(2).control(0) < 0.01);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  Run(*e, mix);
+  REQUIRE(e->group(0).control(0) > 0.9);
+  REQUIRE(e->group(2).control(0) < 0.01);
 }
 
 }  // namespace eeq::test

@@ -3,6 +3,7 @@
 #include "dsp/bands/vocoder.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -107,11 +108,11 @@ TEST_CASE("Vocoder takes on the sidechain's spectral envelope", "[vocoder]") {
   const std::vector<float> vowel = SungVowel(2.0, 150.0, n, fs);  // AH
   const Formants f = VowelFormants(2.0);
   for (const double amount : {100.0, -100.0}) {
-    Engine e;
-    e.SetParams(VocoderParams(amount));
-    e.Prepare(fs);
-    RunWithSidechain(e, vowel);
-    const VocoderShape& shape = e.vocoder_shape(0);
+    const auto e = std::make_unique<Engine>();
+    e->SetParams(VocoderParams(amount));
+    e->Prepare(fs);
+    RunWithSidechain(*e, vowel);
+    const VocoderShape& shape = e->vocoder_shape(0);
     // Boosts at the formants, cuts far above them; a negative Amount
     // inverts.
     const double sign = amount > 0.0 ? 1.0 : -1.0;
@@ -127,11 +128,11 @@ TEST_CASE("Vocoder Level mode with a negative Amount ducks", "[vocoder]") {
   const double fs = 48000.0;
   EngineParams p = VocoderParams(-50.0, VocoderMode::kLevel);
   p.groups[0].threshold_db = -35.0;
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(fs);
-  RunWithSidechain(e, Mono(Sine(24000, 1000.0, 0.3, fs)));
-  const VocoderShape& shape = e.vocoder_shape(0);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(fs);
+  RunWithSidechain(*e, Mono(Sine(24000, 1000.0, 0.3, fs)));
+  const VocoderShape& shape = e->vocoder_shape(0);
   // Cut where the source is loud, and nothing is boosted.
   CAPTURE(shape[NearestBand(1000.0)]);
   REQUIRE(shape[NearestBand(1000.0)] < -6.0f);
@@ -142,12 +143,12 @@ TEST_CASE("Vocoder Level mode with a negative Amount ducks", "[vocoder]") {
 
 TEST_CASE("Vocoder with a silent source leaves the signal alone", "[vocoder]") {
   const double fs = 48000.0;
-  Engine e;
-  e.SetParams(VocoderParams());
-  e.Prepare(fs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(VocoderParams());
+  e->Prepare(fs);
   const Stereo synth = Noise(24000, 0.2, 10);
-  const Stereo y = Run(e, synth);  // No sidechain.
-  for (float g : e.vocoder_shape(0)) REQUIRE(g == 0.0f);
+  const Stereo y = Run(*e, synth);  // No sidechain.
+  for (float g : e->vocoder_shape(0)) REQUIRE(g == 0.0f);
   REQUIRE(MaxAbsDiff(y, synth) < 1e-5);
 }
 
@@ -159,11 +160,11 @@ TEST_CASE("Vocoder follows only Shape assignments from Spectrum groups",
     EngineParams p = VocoderParams();
     if (variant == 0) p.groups[0].detect = DetectMode::kLevel;
     if (variant == 1) p.bands[0].dyn_target = DynTarget::kGain;
-    Engine e;
-    e.SetParams(p);
-    e.Prepare(fs);
-    RunWithSidechain(e, vowel);
-    for (float g : e.vocoder_shape(0)) REQUIRE(g == 0.0f);
+    const auto e = std::make_unique<Engine>();
+    e->SetParams(p);
+    e->Prepare(fs);
+    RunWithSidechain(*e, vowel);
+    for (float g : e->vocoder_shape(0)) REQUIRE(g == 0.0f);
   }
 }
 
@@ -204,24 +205,24 @@ TEST_CASE("Spectrum group gives each band its own reading", "[vocoder]") {
   track.dyn_group = 0;
   track.dyn_target = DynTarget::kFreq;
   track.dyn_range = 1.0;
-  Engine e;
-  e.SetParams(p);
-  e.Prepare(fs);
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(fs);
   Stereo sc = Sine(24000, 3000.0, 0.3, fs);
   const Stereo tone = Sine(24000, 1500.0, 0.3, fs);
   for (size_t i = 0; i < sc.size(); ++i)
     sc.l[i] = sc.r[i] = sc.l[i] + tone.l[i];
-  Run(e, Noise(sc.size(), 0.2, 4), &sc);
+  Run(*e, Noise(sc.size(), 0.2, 4), &sc);
   // The 3 kHz band ducks; the 300 Hz one doesn't.
-  CAPTURE(e.band_control(0, 0), e.band_control(1, 0), e.band_control(2, 0));
-  REQUIRE(e.band_control(0, 0) < 0.05);
-  REQUIRE(e.band_control(1, 0) > 0.95);
+  CAPTURE(e->band_control(0, 0), e->band_control(1, 0), e->band_control(2, 0));
+  REQUIRE(e->band_control(0, 0) < 0.05);
+  REQUIRE(e->band_control(1, 0) > 0.95);
   // 1.5 kHz is log2(1.5) = 0.58 oct above the band.
-  REQUIRE(std::abs(e.band_control(2, 0) * 1.0 - std::log2(1.5)) < 0.15);
+  REQUIRE(std::abs(e->band_control(2, 0) * 1.0 - std::log2(1.5)) < 0.15);
 
   // In silence the tracking band returns to its own frequency.
-  Run(e, Noise(3 * 48000, 0.2, 5));
-  REQUIRE(std::abs(e.band_control(2, 0)) < 0.02);
+  Run(*e, Noise(3 * 48000, 0.2, 5));
+  REQUIRE(std::abs(e->band_control(2, 0)) < 0.02);
 }
 
 }  // namespace eeq::test

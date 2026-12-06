@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -85,9 +86,9 @@ struct SweepResult {
 SweepResult Sweep(int id) {
   const ParamSpec& s = ParamTable()[id];
   ParamValues v = BaseValues();
-  Engine engine;
-  engine.SetParams(BuildEngineParams(v, false));
-  engine.Prepare(kFs);
+  const auto engine = std::make_unique<Engine>();
+  engine->SetParams(BuildEngineParams(v, false));
+  engine->Prepare(kFs);
 
   // Settle the dynamics on the static settings first.
   const int settle = static_cast<int>(0.3 * kFs);
@@ -105,11 +106,11 @@ SweepResult Sweep(int id) {
     if (pos >= settle) {
       const double t = static_cast<double>(pos - settle) / sweep;
       v[id] = SanitizeParamValue(id, SweepValue(s, std::min(t, 1.0)));
-      engine.SetParams(BuildEngineParams(v, false));
+      engine->SetParams(BuildEngineParams(v, false));
     }
     const float* in[2] = {x.l.data() + pos, x.r.data() + pos};
     float* out[2] = {y.l.data() + pos, y.r.data() + pos};
-    engine.Process(in, nullptr, out, kBlock);
+    engine->Process(in, nullptr, out, kBlock);
     for (int i = pos; i < pos + kBlock; ++i) {
       const double o = y.l[i];
       // The measurement filter runs through the settling period too, so its
@@ -163,18 +164,18 @@ TEST_CASE("Switching enum parameters stays finite and bounded",
       continue;
     }
     ParamValues v = BaseValues();
-    Engine engine;
-    engine.SetParams(BuildEngineParams(v, false));
-    engine.Prepare(kFs);
+    const auto engine = std::make_unique<Engine>();
+    engine->SetParams(BuildEngineParams(v, false));
+    engine->Prepare(kFs);
     Stereo y(x.size());
     int step = 0;
     for (int pos = 0; pos + kBlock <= static_cast<int>(x.size());
          pos += kBlock, ++step) {
       v[id] = step % static_cast<int>(s.max + 1);
-      engine.SetParams(BuildEngineParams(v, false));
+      engine->SetParams(BuildEngineParams(v, false));
       const float* in[2] = {x.l.data() + pos, x.r.data() + pos};
       float* out[2] = {y.l.data() + pos, y.r.data() + pos};
-      engine.Process(in, nullptr, out, kBlock);
+      engine->Process(in, nullptr, out, kBlock);
     }
     CAPTURE(s.name);
     REQUIRE(AllFinite(y));
@@ -200,20 +201,21 @@ TEST_CASE("Reapplying unchanged parameters doesn't change the output",
   }
   for (const Preset& preset : FactoryPresets()) {
     INFO(preset.name);
-    Engine once, again;
-    for (Engine* e : {&once, &again}) {
+    const auto once = std::make_unique<Engine>();
+    const auto again = std::make_unique<Engine>();
+    for (Engine* e : {once.get(), again.get()}) {
       e->SetParams(preset.params);
       e->Prepare(kFs);
     }
-    const Stereo a = Run(once, x, &sc, kBlock);
+    const Stereo a = Run(*once, x, &sc, kBlock);
     Stereo b(x.size());
     for (size_t pos = 0; pos < x.size(); pos += kBlock) {
-      again.SetParams(preset.params);
+      again->SetParams(preset.params);
       const int n = static_cast<int>(std::min<size_t>(kBlock, x.size() - pos));
       const float* ip[2] = {x.l.data() + pos, x.r.data() + pos};
       const float* sp[2] = {sc.l.data() + pos, sc.r.data() + pos};
       float* op[2] = {b.l.data() + pos, b.r.data() + pos};
-      again.Process(ip, sp, op, n);
+      again->Process(ip, sp, op, n);
     }
     REQUIRE(MaxAbsDiff(a, b) == 0.0);
   }
@@ -232,9 +234,9 @@ TEST_CASE("Dragging a low shelf keeps both channels", "[automation]") {
   for (const int layout : {0, 1}) {
     ParamValues v = layout == 0 ? DefaultParamValues() : BaseValues();
     const int band = layout == 0 ? 1 : 4;  // A low shelf in each.
-    Engine engine;
-    engine.SetParams(BuildEngineParams(v, false));
-    engine.Prepare(fs);
+    const auto engine = std::make_unique<Engine>();
+    engine->SetParams(BuildEngineParams(v, false));
+    engine->Prepare(fs);
     std::mt19937 rng(7);
     std::uniform_real_distribution<double> u(0.0, 1.0);
     Stereo y(x.size());
@@ -246,10 +248,10 @@ TEST_CASE("Dragging a low shelf keeps both channels", "[automation]") {
         double& p = v[BandParamId(band, f)];
         p = u(rng) < 0.2 ? u(rng) : std::clamp(p + (u(rng) - 0.5) * 0.1, 0.0, 1.0);
       }
-      engine.SetParams(BuildEngineParams(v, false));
+      engine->SetParams(BuildEngineParams(v, false));
       const float* in[2] = {x.l.data() + pos, x.r.data() + pos};
       float* out[2] = {y.l.data() + pos, y.r.data() + pos};
-      engine.Process(in, nullptr, out, block);
+      engine->Process(in, nullptr, out, block);
       if (pos < 4 * block) continue;
       double e[2] = {0, 0}, ei[2] = {0, 0};
       for (int i = pos; i < pos + block; ++i) {

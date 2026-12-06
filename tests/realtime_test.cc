@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
+#include <memory>
 #include <new>
 #include <random>
 #include <vector>
@@ -65,8 +66,8 @@ TEST_CASE("Audio-thread path does not allocate", "[realtime]") {
   std::mt19937 rng(9);
   std::uniform_real_distribution<double> unit(0.0, 1.0);
   ParamValues values = DefaultParamValues();  // Initializes the table.
-  Engine engine;
-  engine.Prepare(48000.0);
+  const auto engine = std::make_unique<Engine>();
+  engine->Prepare(48000.0);
 
   CountAllocations counter;
   for (int block = 0; block < 500; ++block) {
@@ -74,8 +75,8 @@ TEST_CASE("Audio-thread path does not allocate", "[realtime]") {
       const ParamSpec& s = ParamTable()[id];
       values[id] = SanitizeParamValue(id, s.min + unit(rng) * (s.max - s.min));
     }
-    engine.SetParams(BuildEngineParams(values, block % 2 == 0));
-    engine.Process(in, block % 3 ? in : nullptr, out, kBlock);
+    engine->SetParams(BuildEngineParams(values, block % 2 == 0));
+    engine->Process(in, block % 3 ? in : nullptr, out, kBlock);
   }
   REQUIRE(counter.count() == 0);
 }
