@@ -337,6 +337,9 @@ class CardPanel final : public iplug::igraphics::IControl {
 // column.
 class StripPanel final : public iplug::igraphics::IControl {
  public:
+  // The band's badge: its color and number, left of its type.
+  static constexpr float kBadgeWidth = 30.f;
+
   StripPanel(const iplug::igraphics::IRECT& bounds, EditorModel& model)
       : IControl(bounds), model_(model) {
     mIgnoreMouse = true;
@@ -345,16 +348,17 @@ class StripPanel final : public iplug::igraphics::IControl {
     namespace ig = iplug::igraphics;
     g.FillRoundRect(theme::kPanel.WithOpacity(0.6f), mRECT, 4.f);
     const int band = std::max(0, model_.SelectedBand());
-    const ig::IRECT row = mRECT.GetPadded(-8.f).GetFromTop(14.f);
-    g.FillCircle(theme::BandColor(band), row.L + 5.f, row.MH(), 4.5f);
-    const std::string label = "Band " + std::to_string(band + 1);
-    g.DrawText(theme::Text(theme::kName), label.c_str(),
-               row.GetReducedFromLeft(14.f));
+    const ig::IRECT badge = mRECT.GetPadded(-8.f)
+                                .GetFromTop(kRowHeight)
+                                .GetFromLeft(kBadgeWidth - 4.f);
+    g.FillRoundRect(theme::BandColor(band), badge, 4.f);
+    g.DrawText(theme::Text(theme::kName, theme::kBackground, ig::EAlign::Center),
+               std::to_string(band + 1).c_str(), badge);
     // Which part of a split the band shapes.
     if (split_) {
-      g.DrawText(theme::Text(theme::kSmall, theme::kGain, ig::EAlign::Near),
+      g.DrawText(theme::Text(theme::kSmall, theme::kGain, ig::EAlign::Far),
                  band < kSplitBands ? "SPLIT" : "RESIDUAL",
-                 row.GetReducedFromLeft(62.f).GetFromLeft(70.f));
+                 mRECT.GetPadded(-6.f).GetFromTop(14.f));
     }
   }
   bool IsDirty() override {
@@ -535,6 +539,83 @@ class GroupTabs final : public iplug::igraphics::IControl {
   DrawnState<std::tuple<ParamValues, int, int, std::array<int, kNumGroups * 3>,
                         bool>>
       drawn_;
+};
+
+// A row of page tabs (segmented control): click one to show its page.
+// A disabled page draws dimmed and can't be chosen.
+class PageTabs final : public iplug::igraphics::IControl {
+ public:
+  PageTabs(const iplug::igraphics::IRECT& bounds,
+           std::vector<std::string> labels, const int& page,
+           std::function<void(int)> select,
+           std::function<bool(int)> enabled = nullptr)
+      : IControl(bounds),
+        labels_(std::move(labels)),
+        page_(page),
+        select_(std::move(select)),
+        enabled_(std::move(enabled)) {
+    mDblAsSingleClick = true;
+  }
+  void Draw(iplug::igraphics::IGraphics& g) override {
+    namespace ig = iplug::igraphics;
+    const int n = static_cast<int>(labels_.size());
+    g.FillRoundRect(theme::kBackground.WithOpacity(0.5f), mRECT, 4.f);
+    for (int i = 0; i < n; ++i) {
+      const ig::IRECT tab = mRECT.SubRectHorizontal(n, i).GetPadded(-2.f);
+      const bool sel = i == page_;
+      const bool on = Enabled(i);
+      if (sel) {
+        g.FillRoundRect(theme::kPanelRaised, tab, 3.f);
+        g.DrawRoundRect(theme::kBorder, tab, 3.f);
+      } else if (hover_ == i && on) {
+        g.FillRoundRect(theme::kPanelRaised.WithOpacity(0.5f), tab, 3.f);
+      }
+      g.DrawText(theme::Text(theme::kSmall,
+                             !on   ? theme::kTextDim.WithOpacity(0.5f)
+                             : sel ? theme::kAccent
+                                   : theme::kTextDim,
+                             ig::EAlign::Center),
+                 labels_[i].c_str(), tab);
+    }
+  }
+  void OnMouseDown(float x, float, const iplug::igraphics::IMouseMod&) override {
+    const int i = At(x);
+    if (i >= 0 && Enabled(i) && select_) select_(i);
+    SetDirty(false);
+  }
+  void OnMouseOver(float x, float y,
+                   const iplug::igraphics::IMouseMod& mod) override {
+    IControl::OnMouseOver(x, y, mod);
+    hover_ = At(x);
+  }
+  void OnMouseOut() override {
+    IControl::OnMouseOut();
+    hover_ = -1;
+  }
+  bool IsDirty() override {
+    std::vector<bool> on;
+    for (int i = 0; i < static_cast<int>(labels_.size()); ++i) {
+      on.push_back(Enabled(i));
+    }
+    const bool changed = drawn_.Changed({page_, hover_, on});
+    return changed || IControl::IsDirty();
+  }
+
+ private:
+  bool Enabled(int i) const { return !enabled_ || enabled_(i); }
+  int At(float x) const {
+    const int n = static_cast<int>(labels_.size());
+    if (n == 0 || mRECT.W() <= 0.f) return -1;
+    return std::clamp(static_cast<int>((x - mRECT.L) / mRECT.W() * n), 0,
+                      n - 1);
+  }
+
+  std::vector<std::string> labels_;
+  const int& page_;
+  std::function<void(int)> select_;
+  std::function<bool(int)> enabled_;
+  int hover_ = -1;
+  DrawnState<std::tuple<int, int, std::vector<bool>>> drawn_;
 };
 
 // A window-wide backdrop for a full-size view (the routing map): dims the

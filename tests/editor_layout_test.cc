@@ -94,50 +94,45 @@ TEST_CASE("Tiers drop features as the window shrinks", "[layout]") {
   REQUIRE(minimum.graph.w() > 260.f);
 }
 
-TEST_CASE("The dynamics panel folds sections to fit", "[layout]") {
-  const std::vector<PanelSection> sections = {
-      {2, true, 2}, {3, true, 1}, {3, true, 0}};
-  for (float h = 300.f; h <= 1200.f; h += 13.f) {
-    const Rect panel = {0, 0, 330, h};
-    const PanelLayout P = ComputePanelLayout(panel, sections, true, true);
-    INFO("height " << h);
-    REQUIRE(P.map_row >= kMapMinRow);
-    REQUIRE(P.map_row <= kMapMaxRow);
-    REQUIRE(P.sections.size() == 3);
-    float bottom = P.map.b;
-    for (const PanelLayout::Section& s : P.sections) {
-      REQUIRE(s.header.t >= bottom);
-      bottom = s.header.b;
-      REQUIRE(s.cells.size() ==
-              (s.open ? 2u * sections[&s - &P.sections[0]].rows : 0u));
-      for (const Rect& c : s.cells) {
-        REQUIRE(c.t >= s.header.b);
-        bottom = std::max(bottom, c.b);
+TEST_CASE("The dynamics panel stacks the map, tabs and a page", "[layout]") {
+  // From the compact drawer's shortest (380 pt window) up.
+  for (float h = 330.f; h <= 1200.f; h += 13.f) {
+    for (const int rows : {2, 5}) {
+      for (const ScopeWant want :
+           {ScopeWant::kNone, ScopeWant::kIfRoom, ScopeWant::kFirst}) {
+        const Rect panel = {0, 0, 300, h};
+        const PanelLayout P = ComputePanelLayout(panel, rows, want, true, true);
+        INFO("height " << h << " rows " << rows);
+        REQUIRE(P.map_row >= kMapMinRow * kThumbnailScale);
+        REQUIRE(P.map_row <= kThumbnailMaxRow);
+        REQUIRE(P.header.t >= P.map.b);
+        if (!P.map_thumbnail) REQUIRE(P.map.h() == kRowHeight);
+        if (h >= 600.f) REQUIRE(P.map_thumbnail);
+        REQUIRE(P.warning.t >= P.header.b);
+        REQUIRE(P.pages.t >= P.warning.b);
+        float bottom = P.pages.b;
+        if (P.show_scope) {
+          REQUIRE(P.scope.t >= bottom);
+          REQUIRE(P.scope.h() >= 60.f);
+          bottom = P.scope.b;
+        }
+        REQUIRE((want != ScopeWant::kNone || !P.show_scope));
+        // Every row fits from a panel the compact drawer's height up.
+        REQUIRE(P.cells.size() == 2u * rows);
+        for (const Rect& c : P.cells) {
+          REQUIRE(c.t >= bottom);
+          REQUIRE(c.b <= h);
+          REQUIRE(c.h() >= 28.f);  // Touch-sized.
+        }
+        if (P.show_sc_meter) REQUIRE(P.sc_meter.b <= h);
       }
     }
-    // Whatever is open fits; with everything folded, at least the headers.
-    const bool any_open =
-        P.sections[0].open || P.sections[1].open || P.sections[2].open;
-    if (any_open) REQUIRE(bottom <= h);
-    // Lower priority folds first.
-    if (P.sections[2].open) REQUIRE(P.sections[1].open);
-    if (P.sections[1].open) REQUIRE(P.sections[0].open);
   }
-  // The section opened last stays open, the scope giving way, as long as it
-  // fits at all.
-  const std::vector<PanelSection> trigger_last = {
-      {2, true, 3}, {5, true, 4}, {3, true, 1}};
-  const PanelLayout short_panel =
-      ComputePanelLayout({0, 0, 330, 440}, trigger_last, false, true);
-  REQUIRE(short_panel.sections[1].open);
-  REQUIRE_FALSE(short_panel.sections[0].open);
-  REQUIRE_FALSE(short_panel.sections[2].open);
-  // A tall panel has room for everything, including the scope.
-  const PanelLayout tall =
-      ComputePanelLayout({0, 0, 330, 900}, sections, false, true);
-  REQUIRE(tall.show_scope);
-  REQUIRE(tall.show_sc_meter);
-  for (const PanelLayout::Section& s : tall.sections) REQUIRE(s.open);
+  // A page that wants the scope gets it at the default size.
+  const PanelLayout detector =
+      ComputePanelLayout({0, 0, 290, 460}, 2, ScopeWant::kFirst, false, false);
+  REQUIRE(detector.show_scope);
+  REQUIRE(detector.scope.h() >= 120.f);
 }
 
 }  // namespace eeq::test

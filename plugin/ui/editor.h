@@ -28,7 +28,7 @@ class Panel;
 class ParamField;
 class PresetBar;
 class RoutingMap;
-class SectionHeader;
+class PageTabs;
 class MenuButton;
 class StripPanel;
 class TextButton;
@@ -81,13 +81,6 @@ class Editor {
     TextButton* disconnect = nullptr;
     TextButton* connect = nullptr;
   };
-  // A foldable section of the selected group's fields.
-  struct Section {
-    SectionHeader* header = nullptr;
-    std::vector<int> fields;  // Indices into group_fields_.
-    bool want_open = true;
-    int priority = 0;  // Higher stays open longer.
-  };
 
   void BuildTop();
   void BuildGraphArea();
@@ -97,6 +90,9 @@ class Editor {
   void BuildRoutingOverlay();
   void SetRoutingOpen(bool open);
   void LayoutRoutingOverlay();
+  void BuildSettings();
+  void SetSettingsOpen(bool open);
+  void LayoutSettings();
   ParamField* AddBandField(BandField f, const char* label, float label_width,
                            int style);
 
@@ -104,7 +100,7 @@ class Editor {
   void LayoutCards(const ParamValues& v, bool force);
   void LayoutPanel(const ParamValues& v, bool force);
   void LayoutFooter();
-  void ToggleSection(int section);
+  void SelectPage(int page);
   void PasteBands(int section, const std::vector<int>& bands);
   void Connect(int slot);
 
@@ -129,8 +125,6 @@ class Editor {
   void UpdateDynamicsPanel(const ParamValues& v);
   std::string Display(int param_id) const;
   // The folded Trigger section's summary: the threshold (or rise), then the
-  // knee and hysteresis when they're set.
-  std::string TriggerSummary(const ParamValues& v, int group) const;
   bool SidechainMissing(const ParamValues& v, int group) const;
 
   iplug::igraphics::IGraphics& graphics_;
@@ -185,9 +179,15 @@ class Editor {
 
   // Footer.
   Panel* footer_panel_ = nullptr;
-  std::vector<iplug::igraphics::IControl*> footer_row1_;
-  std::vector<iplug::igraphics::IControl*> footer_row2_;
-  std::vector<float> footer_row2_widths_;
+  // One row: Bypass, Delta, Output, Gain Match, and the settings button.
+  std::vector<iplug::igraphics::IControl*> footer_items_;
+  std::vector<float> footer_widths_;
+  TextButton* settings_button_ = nullptr;
+  // The settings sheet (Lookahead, Scale, Analyzer, Tilt, SC spectrum),
+  // over the window while open.
+  Overlay* settings_overlay_ = nullptr;
+  std::vector<iplug::igraphics::IControl*> settings_items_;
+  bool settings_open_ = false;
   TextButton* sc_button_ = nullptr;
   TextButton* match_button_ = nullptr;
   // The last Gain Match result shown on its button, and until when.
@@ -201,8 +201,11 @@ class Editor {
   GroupTabs* group_tabs_ = nullptr;
   iplug::igraphics::ITextControl* warning_ = nullptr;
   DetectorScope* scope_ = nullptr;
-  std::array<Section, 3> sections_;
-  int section_clock_ = 3;
+  TextButton* routing_button_ = nullptr;  // In place of a short thumbnail.
+  // The selected group's pages: Detector, Trigger, Source.
+  PageTabs* page_tabs_ = nullptr;
+  int page_ = 0;
+  std::array<std::vector<int>, 3> page_fields_;  // Indices into group_fields_.
   struct GroupFieldControl {
     GroupField field;
     ParamField* control;

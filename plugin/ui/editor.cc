@@ -30,8 +30,8 @@ namespace {
 
 namespace ig = iplug::igraphics;
 
-constexpr float kRow = 18.f;
-constexpr float kPitch = 21.f;
+constexpr float kRow = kRowHeight;  // Touch-sized rows (model/editor_layout.h).
+constexpr float kPitch = kRowPitch;
 constexpr float kGap = 4.f;
 constexpr int kField = static_cast<int>(ParamField::Style::kField);
 constexpr int kToggle = static_cast<int>(ParamField::Style::kToggle);
@@ -99,10 +99,13 @@ Editor::Editor(ig::IGraphics& graphics, EditorModel& model)
   BuildStrip();
   BuildFooter();
   BuildPanel();
-  BuildRoutingOverlay();  // Last: it covers everything.
+  BuildRoutingOverlay();  // Last: the overlays cover everything.
+  BuildSettings();
 #if defined(APP_API)
   drawer_open_ = std::getenv("EEQ_DRAWER_OPEN") != nullptr;  // Screenshots.
   routing_open_ = std::getenv("EEQ_ROUTING_OPEN") != nullptr;
+  settings_open_ = std::getenv("EEQ_SETTINGS_OPEN") != nullptr;
+  if (const char* page = std::getenv("EEQ_PANEL_PAGE")) page_ = std::atoi(page);
 #endif
   Layout();
   OnBandSelected(model_.SelectedBand());
@@ -304,21 +307,20 @@ void Editor::BuildStrip() {
 void Editor::BuildFooter() {
   footer_panel_ = new Panel(ig::IRECT());
   graphics_.AttachControl(footer_panel_);
-  auto field = [&](GlobalField f, const char* label, float label_width,
-                   int style = kField) {
-    auto* c = new ParamField(ig::IRECT(), GlobalParamId(f), label, label_width,
-                             static_cast<ParamField::Style>(style));
+  auto add = [&](ig::IControl* c, float width) {
     graphics_.AttachControl(c);
-    return c;
+    footer_items_.push_back(c);
+    footer_widths_.push_back(width);
   };
-  footer_row1_.push_back(field(GlobalField::kOutputMode, "OUTPUT", 46.f));
-  footer_row1_.push_back(field(GlobalField::kLookahead, "LOOKAHEAD", 64.f));
-  ParamField* scale = field(GlobalField::kGlobalScale, "SCALE", 40.f);
-  scale->SetTooltip(
-      "Scales every band's gain, static and dynamic: 0% is flat, 50% is half "
-      "the curve in dB, negative inverts it. Freq and Morph aren't scaled, "
-      "so pitch and vowel tracking stay in tune.");
-  footer_row1_.push_back(scale);
+  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kBypass),
+                     "BYPASS", 0.f, ParamField::Style::kToggle),
+      76.f);
+  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kDelta),
+                     "\xce\x94", 0.f, ParamField::Style::kToggle),
+      44.f);
+  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kOutputMode),
+                     "OUTPUT", 50.f, ParamField::Style::kField),
+      190.f);
   match_button_ = new TextButton(ig::IRECT(), "GAIN MATCH", [this] {
     if (model_.GainMatchProgress() >= 0.f) {
       model_.CancelGainMatch();
@@ -333,40 +335,85 @@ void Editor::BuildFooter() {
       "compare the sound rather than the level. Silence and Bypass, Delta, "
       "Solo and SC Listen don't count. Click again to cancel; undo puts "
       "Output Gain back.");
-  graphics_.AttachControl(match_button_);
-  footer_row1_.push_back(match_button_);
+  add(match_button_, 120.f);
+  settings_button_ = new TextButton(
+      ig::IRECT(), "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2",
+      [this] { SetSettingsOpen(!settings_open_); });
+  settings_button_->SetTooltip(
+      "Settings: Lookahead, Scale, the analyzer and its tilt, and the "
+      "sidechain spectrum.");
+  graphics_.AttachControl(settings_button_);
+}
 
-  footer_row2_.push_back(field(GlobalField::kDelta, "\xce\x94", 0.f, kToggle));
-  footer_row2_widths_.push_back(36.f);
-  footer_row2_.push_back(field(GlobalField::kBypass, "BYPASS", 0.f, kToggle));
-  footer_row2_widths_.push_back(64.f);
-  auto* analyzer = new ChoiceField(ig::IRECT(), "ANALYZER", 56.f,
-                                   {"Off", "Pre", "Post", "Pre+Post"},
-                                   analyzer_mode_, [this](int i) {
-                                     analyzer_mode_ = i;
-                                     pre_analyzer_.Clear();
-                                     post_analyzer_.Clear();
-                                   });
-  graphics_.AttachControl(analyzer);
-  footer_row2_.push_back(analyzer);
-  footer_row2_widths_.push_back(150.f);
+// The settings sheet, attached last with the routing map so it covers the
+// editor.
+void Editor::BuildSettings() {
+  settings_overlay_ = new Overlay(ig::IRECT(), "SETTINGS",
+                                  [this] { SetSettingsOpen(false); });
+  graphics_.AttachControl(settings_overlay_);
+  auto add = [&](ig::IControl* c) {
+    graphics_.AttachControl(c);
+    settings_items_.push_back(c);
+    return c;
+  };
+  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kLookahead),
+                     "LOOKAHEAD", 96.f, ParamField::Style::kField));
+  auto* scale = static_cast<ParamField*>(
+      add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kGlobalScale),
+                         "SCALE", 96.f, ParamField::Style::kField)));
+  scale->SetTooltip(
+      "Scales every band's gain, static and dynamic: 0% is flat, 50% is half "
+      "the curve in dB, negative inverts it. Freq and Morph aren't scaled, "
+      "so pitch and vowel tracking stay in tune.");
+  add(new ChoiceField(ig::IRECT(), "ANALYZER", 96.f,
+                      {"Off", "Pre", "Post", "Pre+Post"}, analyzer_mode_,
+                      [this](int i) {
+                        analyzer_mode_ = i;
+                        pre_analyzer_.Clear();
+                        post_analyzer_.Clear();
+                      }));
   static const double kTilts[] = {0.0, 3.0, 4.5, 6.0};
-  auto* tilt = new ChoiceField(
-      ig::IRECT(), "TILT", 28.f, {"0 dB", "3 dB", "4.5 dB", "6 dB"}, 0,
-      [this](int i) { tilt_db_per_octave_ = kTilts[i]; });
-  graphics_.AttachControl(tilt);
-  footer_row2_.push_back(tilt);
-  footer_row2_widths_.push_back(96.f);
-  sc_button_ = new TextButton(ig::IRECT(), "SC", [this] {
+  add(new ChoiceField(ig::IRECT(), "TILT", 96.f,
+                      {"0 dB", "3 dB", "4.5 dB", "6 dB"}, 0,
+                      [this](int i) { tilt_db_per_octave_ = kTilts[i]; }));
+  sc_button_ = new TextButton(ig::IRECT(), "SIDECHAIN SPECTRUM", [this] {
     show_sc_ = !show_sc_;
     sc_analyzer_.Clear();
   });
   sc_button_->SetTooltip(
       "Show the sidechain's spectrum (amber) behind the curves, when a "
       "sidechain is connected.");
-  graphics_.AttachControl(sc_button_);
-  footer_row2_.push_back(sc_button_);
-  footer_row2_widths_.push_back(36.f);
+  add(sc_button_);
+}
+
+void Editor::SetSettingsOpen(bool open) {
+  settings_open_ = open;
+  LayoutSettings();
+  graphics_.SetAllControlsDirty();
+}
+
+// A sheet above the footer's right end (or centered when there's no
+// footer), a row per setting.
+void Editor::LayoutSettings() {
+  const ig::IRECT b = graphics_.GetBounds();
+  const bool show = settings_open_;
+  Place(settings_overlay_, show, b);
+  const float w = std::min(320.f, b.W() - 16.f);
+  const float h = 44.f + settings_items_.size() * kPitch + 12.f;
+  ig::IRECT panel;
+  if (layout_.show_footer) {
+    const float r = layout_.footer.r, bottom = layout_.footer.t - 6.f;
+    panel = ig::IRECT(r - w, bottom - h, r, bottom);
+  } else {
+    panel = ig::IRECT(b.MW() - w / 2.f, b.MH() - h / 2.f, b.MW() + w / 2.f,
+                      b.MH() + h / 2.f);
+  }
+  settings_overlay_->SetPanel(panel);
+  const ig::IRECT rows = panel.GetReducedFromTop(44.f).GetHPadded(-12.f);
+  for (size_t i = 0; i < settings_items_.size(); ++i) {
+    const float t = rows.T + i * kPitch;
+    Place(settings_items_[i], show, ig::IRECT(rows.L, t, rows.R, t + kRow));
+  }
 }
 
 void Editor::BuildPanel() {
@@ -406,20 +453,31 @@ void Editor::BuildPanel() {
       "Sidechain input level. Click to reset the peak readout.");
   graphics_.AttachControl(sidechain_meter_);
 
-  static const char* const kTitles[] = {"BALLISTICS", "TRIGGER", "SOURCE"};
-  for (int i = 0; i < 3; ++i) {
-    sections_[i].header = new SectionHeader(ig::IRECT(), kTitles[i],
-                                            [this, i] { ToggleSection(i); });
-    sections_[i].priority = 3 - i;
-    graphics_.AttachControl(sections_[i].header);
-  }
-  auto add = [&](int section, GroupField f, const char* label,
+  routing_button_ = new TextButton(ig::IRECT(), "ROUTING \xe2\x86\x97",
+                                   [this] { SetRoutingOpen(true); });
+  routing_button_->SetTooltip("Open the routing map.");
+  graphics_.AttachControl(routing_button_);
+  page_tabs_ = new PageTabs(
+      ig::IRECT(), {"DETECTOR", "TRIGGER", "SOURCE"}, page_,
+      [this](int page) { SelectPage(page); },
+      [this](int page) {
+        // The tracking modes don't use the trigger.
+        return page != 1 ||
+               UsesGainComputer(static_cast<DetectMode>(Int(model_.Values()[
+                   GroupParamId(selected_group_, GroupField::kDetect)])));
+      });
+  page_tabs_->SetTooltip(
+      "The group's settings: Detector (the scope and ballistics), Trigger "
+      "(threshold, ratio and the rest of the gain computer; not used by the "
+      "Vowel and Pitch modes) and Source (what the detector listens to).");
+  graphics_.AttachControl(page_tabs_);
+  auto add = [&](int page, GroupField f, const char* label,
                  const char* tooltip, int style = kField) {
     auto* c = new ParamField(ig::IRECT(), GroupParamId(0, f), label, 52.f,
                              static_cast<ParamField::Style>(style));
     c->SetTooltip(tooltip);
     graphics_.AttachControl(c);
-    sections_[section].fields.push_back(static_cast<int>(group_fields_.size()));
+    page_fields_[page].push_back(static_cast<int>(group_fields_.size()));
     group_fields_.push_back({f, c});
   };
   add(0, GroupField::kAttack, "Attack",
@@ -570,14 +628,14 @@ void Editor::LayoutStrip() {
   const bool show = L.show_strip;
   Place(strip_panel_, show, ToIRECT(s.shape));
   const Rect& info = s.info;
-  constexpr float kTop = 18.f;  // Under "Band n".
-  Place(type_field_, show, Row(info, 0, kTop));
-  const ig::IRECT routing_row = Row(info, 1, kTop);
-  Place(chan_field_, show && !s.compact, routing_row);
-  option_rect_ = Row(info, s.compact ? 1 : 2, kTop);
+  // The band's number badge (drawn by the strip panel), then its type.
+  Place(type_field_, show,
+        Row(info, 0).GetReducedFromLeft(StripPanel::kBadgeWidth));
+  Place(chan_field_, show && !s.compact, Row(info, 1));
+  option_rect_ = Row(info, s.compact ? 1 : 2);
   Place(option_field_, show && !option_row_match_, option_rect_);
   Place(curve_button_, show && option_row_match_, option_rect_);
-  const ig::IRECT toggles = Row(info, s.compact ? 2 : 3, kTop);
+  const ig::IRECT toggles = Row(info, s.compact ? 2 : 3);
   Place(bypass_field_, show, toggles.GetGridCell(0, 1, 2).GetHPadded(-1.f));
   Place(solo_field_, show, toggles.GetGridCell(1, 1, 2).GetHPadded(-1.f));
   for (int i = 0; i < 3; ++i) Place(dials_[i], show, ToIRECT(s.dials[i]));
@@ -785,32 +843,19 @@ void Editor::LayoutFooter() {
   const bool show = layout_.show_footer;
   const ig::IRECT r = ToIRECT(layout_.footer);
   Place(footer_panel_, show, r);
-  const ig::IRECT row1 = r.GetPadded(-4.f).GetFromTop(kRow + 4.f);
-  for (size_t i = 0; i < footer_row1_.size(); ++i) {
-    Place(footer_row1_[i], show,
-          row1.SubRectHorizontal(4, static_cast<int>(i)).GetHPadded(-3.f));
+  ig::IRECT row = r.GetPadded(-4.f).GetHPadded(-3.f);
+  Place(settings_button_, show, row.ReduceFromRight(44.f));
+  for (size_t i = 0; i < footer_items_.size(); ++i) {
+    if (i > 0) row.ReduceFromLeft(8.f);
+    // The row's items shrink to fit a narrow footer, keeping their order.
+    const float w = std::min(footer_widths_[i], std::max(0.f, row.W() - 8.f));
+    Place(footer_items_[i], show && w >= 30.f, row.ReduceFromLeft(w));
   }
-  ig::IRECT row2 = r.GetPadded(-4.f).GetFromBottom(kRow).GetHPadded(-3.f);
-  static const float kGapsBefore[] = {0.f, 6.f, 12.f, 6.f, 6.f};
-  for (size_t i = 0; i < footer_row2_.size(); ++i) {
-    row2.ReduceFromLeft(kGapsBefore[i]);
-    Place(footer_row2_[i], show, row2.ReduceFromLeft(footer_row2_widths_[i]));
-  }
+  LayoutSettings();
 }
 
-void Editor::ToggleSection(int section) {
-  Section& s = sections_[section];
-  if (section == 1) {
-    const bool level = UsesGainComputer(static_cast<DetectMode>(Int(
-        model_.Values()[GroupParamId(selected_group_, GroupField::kDetect)])));
-    if (!level) return;  // Nothing to show in the tracking modes.
-  }
-  if (s.header->open()) {
-    s.want_open = false;
-  } else {
-    s.want_open = true;
-    s.priority = ++section_clock_;
-  }
+void Editor::SelectPage(int page) {
+  page_ = std::clamp(page, 0, 2);
   LayoutPanel(model_.Values(), true);
 }
 
@@ -819,50 +864,46 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
   const int g = selected_group_;
   const bool level = UsesGainComputer(
       static_cast<DetectMode>(Int(v[GroupParamId(g, GroupField::kDetect)])));
+  if (page_ == 1 && !level) page_ = 0;  // No trigger to show.
   const bool warn = SidechainMissing(v, g);
-  char key[160];
-  std::snprintf(
-      key, sizeof(key), "%d %.0f %.0f %.0f %.0f %d %d %d%d%d %d %d %d",
-      L.show_panel, L.panel.l, L.panel.t, L.panel.r, L.panel.b, warn, level,
-      sections_[0].want_open, sections_[1].want_open, sections_[2].want_open,
-      sections_[0].priority, sections_[1].priority, sections_[2].priority);
+  char key[96];
+  std::snprintf(key, sizeof(key), "%d %.0f %.0f %.0f %.0f %d %d", L.show_panel,
+                L.panel.l, L.panel.t, L.panel.r, L.panel.b, warn, page_);
   if (!force && panel_key_ == key) return;
   panel_key_ = key;
   // Controls that move or hide leave their old pixels behind unless
   // everything is redrawn.
   graphics_.SetAllControlsDirty();
 
-  std::vector<ig::IControl*> all = {routing_, group_tabs_, warning_, scope_,
+  std::vector<ig::IControl*> all = {routing_,  routing_button_, group_tabs_,
+                                    warning_,  page_tabs_,      scope_,
                                     sidechain_meter_};
+  for (GroupFieldControl& f : group_fields_) Place(f.control, false);
   if (!L.show_panel) {
     for (ig::IControl* c : all) Place(c, false);
-    for (Section& s : sections_) Place(s.header, false);
-    for (GroupFieldControl& f : group_fields_) Place(f.control, false);
     return;
   }
 
-  std::vector<PanelSection> spec(3);
-  spec[0] = {2, sections_[0].want_open, sections_[0].priority};
-  spec[1] = {level ? 5 : 0, level && sections_[1].want_open,
-             sections_[1].priority};
-  spec[2] = {3, sections_[2].want_open, sections_[2].priority};
-  const PanelLayout P = ComputePanelLayout(L.panel, spec, warn, true);
+  // Detector: the scope with the ballistics under it.  Trigger: its
+  // fields, and the scope too when there's room.  Source: the fields and
+  // the sidechain meter.
+  static constexpr ScopeWant kScope[] = {ScopeWant::kFirst, ScopeWant::kIfRoom,
+                                         ScopeWant::kNone};
+  const std::vector<int>& fields = page_fields_[page_];
+  const int rows = static_cast<int>(fields.size() + 1) / 2;
+  const PanelLayout P =
+      ComputePanelLayout(L.panel, rows, kScope[page_], warn, page_ == 2);
 
-  Place(routing_, true, ToIRECT(P.map));
+  routing_->SetScale(kThumbnailScale);
+  Place(routing_, P.map_thumbnail, ToIRECT(P.map));
+  Place(routing_button_, !P.map_thumbnail, ToIRECT(P.map));
   Place(group_tabs_, true, ToIRECT(P.header));
   Place(warning_, P.show_warning, ToIRECT(P.warning));
+  Place(page_tabs_, true, ToIRECT(P.pages));
   Place(scope_, P.show_scope, ToIRECT(P.scope));
   Place(sidechain_meter_, P.show_sc_meter, ToIRECT(P.sc_meter));
-  for (int i = 0; i < 3; ++i) {
-    const PanelLayout::Section& ps = P.sections[i];
-    Section& s = sections_[i];
-    Place(s.header, true, ToIRECT(ps.header));
-    s.header->SetOpen(ps.open);
-    for (size_t k = 0; k < s.fields.size(); ++k) {
-      ParamField* c = group_fields_[s.fields[k]].control;
-      const bool show = ps.open && k < ps.cells.size();
-      Place(c, show, show ? ToIRECT(ps.cells[k]) : ig::IRECT());
-    }
+  for (size_t k = 0; k < fields.size() && k < P.cells.size(); ++k) {
+    Place(group_fields_[fields[k]].control, true, ToIRECT(P.cells[k]));
   }
 }
 
@@ -919,21 +960,6 @@ std::string Editor::Display(int param_id) const {
     p->GetDisplayWithLabel(s);
   }
   return s.Get();
-}
-
-std::string Editor::TriggerSummary(const ParamValues& v, int group) const {
-  auto id = [group](GroupField f) { return GroupParamId(group, f); };
-  std::string s =
-      Display(id(v[id(GroupField::kAlpha)] >= 0.5 ? GroupField::kRise
-                                                  : GroupField::kThreshold));
-  s += " \xc2\xb7 " + Display(id(GroupField::kRatio));
-  if (v[id(GroupField::kKnee)] > 0.0) {
-    s += " \xc2\xb7 knee " + Display(id(GroupField::kKnee));
-  }
-  if (v[id(GroupField::kHysteresis)] > 0.0) {
-    s += " \xc2\xb7 hyst " + Display(id(GroupField::kHysteresis));
-  }
-  return s;
 }
 
 bool Editor::SidechainMissing(const ParamValues& v, int group) const {
@@ -1134,17 +1160,6 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
                        ? "External SC is selected but no sidechain is "
                          "connected."
                        : "");
-  // One-line summaries for folded sections.
-  auto id = [g](GroupField f) { return GroupParamId(g, f); };
-  sections_[0].header->SetSummary(Display(id(GroupField::kAttack)) + " / " +
-                                  Display(id(GroupField::kRelease)));
-  sections_[1].header->SetSummary(
-      level ? TriggerSummary(v, g)
-            : std::string("not used: D follows the tracked ") +
-                  (detect == DetectMode::kVowel ? "vowel" : "pitch"));
-  sections_[2].header->SetSummary(Display(id(GroupField::kInput)) +
-                                  " \xc2\xb7 " +
-                                  Display(id(GroupField::kDetect)));
   LayoutPanel(v, false);
 }
 

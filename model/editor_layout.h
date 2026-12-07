@@ -83,48 +83,56 @@ struct EditorLayout {
 
 EditorLayout ComputeEditorLayout(float width, float height, bool drawer_open);
 
-// The dynamics panel's contents: the routing map, then the selected group's
-// header, an optional warning, the detector scope when there is room, and
-// its foldable sections of two-column fields.
-struct PanelSection {
-  int rows = 0;           // Field rows when open.
-  bool want_open = true;  // The user's choice.
-  int fold_priority = 0;  // Folded first (lowest) when space runs out.
+// Touch-sized controls: a row of fields or buttons is kRowHeight tall,
+// kRowPitch apart (shared by the panel, the band strip and the footer).
+inline constexpr float kRowHeight = 30.f;
+inline constexpr float kRowPitch = 34.f;
+
+// The dynamics panel's contents: the routing map thumbnail, the group tabs
+// and the selected group's summary, an optional warning, the page tabs
+// (Detector, Trigger, Source), then the page: the detector scope when it
+// wants one and there is room, and its fields in two columns.
+inline constexpr float kGroupTabsHeight = 56.f;
+inline constexpr float kPageTabsHeight = 30.f;
+inline constexpr float kThumbnailScale = 0.75f;  // The map's labels and heads.
+inline constexpr float kThumbnailMaxRow = 36.f;  // A tall panel's thumbnail.
+
+enum class ScopeWant {
+  kNone,
+  kIfRoom,  // Only if it fits at a useful height under the page's fields.
+  kFirst,   // The page is mostly the scope.
 };
 
-// The group tabs and the selected group's summary line under them.
-inline constexpr float kGroupTabsHeight = 56.f;
-
 struct PanelLayout {
+  // The routing map's thumbnail, or a one-row button for the full map when
+  // the page wouldn't fit under the thumbnail.
+  bool map_thumbnail = true;
   Rect map;
-  float map_row = 26.f;  // Height of one group's row in the map.
-  Rect divider;
-  Rect header;  // The group tabs (kGroupTabsHeight).
+  float map_row = 18.f;  // Height of one group's row in the map.
+  Rect header;           // The group tabs (kGroupTabsHeight).
   bool show_warning = false;
   Rect warning;
+  Rect pages;  // The page tabs.
   bool show_scope = false;
   Rect scope;
   bool show_sc_meter = false;
   Rect sc_meter;
-  struct Section {
-    Rect header;
-    bool open = false;
-    std::vector<Rect> cells;  // Row-major, two per row, when open.
-  };
-  std::vector<Section> sections;
+  std::vector<Rect> cells;  // Row-major, two per row; those that fit.
 };
 
-// Map geometry shared by the layout and the routing map control: source
-// labels on top, a row per group, then the bands' ports and icons.
+// Map geometry shared by the layout and the routing map control (at scale
+// 1): source labels on top, a row per group, then the bands' ports and
+// icons.
 inline constexpr int kNumMapGroups = 4;
 inline constexpr float kMapTopHeight = 21.f;
 inline constexpr float kMapBottomHeight = 28.f;
 inline constexpr float kMapMinRow = 18.f;
 inline constexpr float kMapMaxRow = 20.f;
-float MapHeight(float row);
+// The map's height with rows `row` tall, its fixed parts at `scale`.
+float MapHeight(float row, float scale = 1.f);
 
-PanelLayout ComputePanelLayout(const Rect& panel,
-                               const std::vector<PanelSection>& sections,
+// `rows`: the page's rows of fields.
+PanelLayout ComputePanelLayout(const Rect& panel, int rows, ScopeWant scope,
                                bool warning, bool sc_meter);
 
 }  // namespace eeq

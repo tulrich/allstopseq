@@ -7,25 +7,17 @@ namespace {
 
 constexpr float kPad = 8.f;
 constexpr float kGap = 4.f;
-constexpr float kFooterHeight = 48.f;
+constexpr float kFooterHeight = kRowHeight + 8.f;  // One row of buttons.
 constexpr float kDrawerTabWidth = 22.f;
 constexpr float kGripClearance = 14.f;  // The resize grip in the corner.
 
 // Panel rows.
 constexpr float kWarningHeight = 14.f;
 constexpr float kScopeHeight = 60.f;
-constexpr float kMaxScopeHeight = 140.f;
-constexpr float kSectionHeader = 16.f;
-constexpr float kFieldHeight = 21.f;
-constexpr float kFieldPitch = 24.f;
-constexpr float kSectionGap = 5.f;
+constexpr float kMaxScopeHeight = 260.f;
 constexpr float kScMeterWidth = 22.f;
 
 Rect Box(float l, float t, float w, float h) { return {l, t, l + w, t + h}; }
-
-float SectionHeight(const PanelSection& s, bool open) {
-  return kSectionHeader + 3.f + (open ? s.rows * kFieldPitch : 0.f);
-}
 
 StripLayout ComputeStrip(const Rect& r, bool full) {
   StripLayout s;
@@ -95,7 +87,7 @@ EditorLayout ComputeEditorLayout(float width, float height, bool drawer_open) {
   }
 
   L.show_top = true;
-  const float top_h = full ? 30.f : compact ? 28.f : 26.f;
+  const float top_h = full ? 34.f : compact ? 32.f : 28.f;
   const float body_t = kPad + top_h + kPad;
   const float body_b = height - kPad;
   L.ribbon_power = tier >= 2;
@@ -133,7 +125,8 @@ EditorLayout ComputeEditorLayout(float width, float height, bool drawer_open) {
   }
   if (tier >= 2) {
     L.show_strip = true;
-    const float strip_h = full ? (height >= 700.f ? 128.f : 116.f) : 92.f;
+    // Title and Type, Chan and Option rows (Type and Option in compact).
+    const float strip_h = full ? (height >= 700.f ? 162.f : 150.f) : 120.f;
     const Rect strip = {eq.l, graph_b - strip_h, eq.r, graph_b};
     L.strip = ComputeStrip(strip, full);
     graph_b = strip.t - kPad;
@@ -147,115 +140,67 @@ EditorLayout ComputeEditorLayout(float width, float height, bool drawer_open) {
   return L;
 }
 
-float MapHeight(float row) {
-  return kMapTopHeight + kNumMapGroups * row + kMapBottomHeight;
+float MapHeight(float row, float scale) {
+  return (kMapTopHeight + kMapBottomHeight) * scale + kNumMapGroups * row;
 }
 
-PanelLayout ComputePanelLayout(const Rect& panel,
-                               const std::vector<PanelSection>& sections,
+PanelLayout ComputePanelLayout(const Rect& panel, int rows, ScopeWant scope,
                                bool warning, bool sc_meter) {
   PanelLayout P;
   const Rect inner = {panel.l + kPad, panel.t + kPad, panel.r - kPad,
                       panel.b - kPad};
   float y = inner.t;
-  P.map_row = std::clamp(
-      (inner.h() * 0.4f - kMapTopHeight - kMapBottomHeight) / kNumMapGroups,
-      kMapMinRow, kMapMaxRow);
-  P.map = Box(inner.l, y, inner.w(), MapHeight(P.map_row));
+  // The thumbnail takes about a quarter of the panel, unless the page's
+  // rows wouldn't fit under it.
+  P.map_row = std::clamp((inner.h() * 0.24f - MapHeight(0.f, kThumbnailScale)) /
+                             kNumMapGroups,
+                         kMapMinRow * kThumbnailScale, kThumbnailMaxRow);
+  const float below = kGap + kGroupTabsHeight + kGap +
+                      (warning ? kWarningHeight + 2.f : 0.f) + kPageTabsHeight +
+                      6.f + rows * kRowPitch - (kRowPitch - kRowHeight);
+  P.map_thumbnail =
+      MapHeight(P.map_row, kThumbnailScale) + below <= inner.h();
+  P.map = Box(inner.l, y, inner.w(),
+              P.map_thumbnail ? MapHeight(P.map_row, kThumbnailScale)
+                              : kRowHeight);
   y = P.map.b + kGap;
 
-  // Everything below the map, given which sections are open.
-  std::vector<bool> open(sections.size());
-  for (size_t i = 0; i < sections.size(); ++i) open[i] = sections[i].want_open;
-  auto below = [&] {
-    float h =
-        6.f + kGroupTabsHeight + 4.f + (warning ? kWarningHeight + 2.f : 0.f);
-    for (size_t i = 0; i < sections.size(); ++i) {
-      h += SectionHeight(sections[i], open[i]) + kSectionGap;
-    }
-    return h;
-  };
-  const float avail = inner.b - y;
-  P.show_scope = true;
-  // The scope needs at least this; it's the group's main readout, so it
-  // stays while sections can fold to make room.
-  auto scope_min = [&] { return P.show_scope ? kScopeHeight + 8.f : 0.f; };
-  // Fold the lowest-priority open sections until everything fits, then
-  // drop the scope, and only then fold the highest-priority one (the one
-  // opened last, which mustn't fold as it's clicked open).
-  int keep = -1;
-  for (size_t i = 0; i < sections.size(); ++i) {
-    if (open[i] && (keep < 0 || sections[i].fold_priority >
-                                    sections[keep].fold_priority)) {
-      keep = static_cast<int>(i);
-    }
-  }
-  while (below() + scope_min() > avail) {
-    int fold = -1;
-    for (size_t i = 0; i < sections.size(); ++i) {
-      if (open[i] && static_cast<int>(i) != keep &&
-          (fold < 0 ||
-           sections[i].fold_priority < sections[fold].fold_priority)) {
-        fold = static_cast<int>(i);
-      }
-    }
-    if (fold >= 0) {
-      open[fold] = false;
-    } else if (P.show_scope) {
-      P.show_scope = false;
-    } else if (keep >= 0 && open[keep]) {
-      open[keep] = false;
-    } else {
-      break;
-    }
-  }
-  const float spare = avail - below();
-
-  P.divider = Box(inner.l, y + 2.f, inner.w(), 1.f);
-  y += 6.f;
   P.header = Box(inner.l, y, inner.w(), kGroupTabsHeight);
-  y += kGroupTabsHeight + 4.f;
+  y += kGroupTabsHeight + kGap;
   P.show_warning = warning;
   if (warning) {
     P.warning = Box(inner.l, y, inner.w(), kWarningHeight);
     y += kWarningHeight + 2.f;
   }
-  if (P.show_scope) {
-    // The scope takes what room is spare, within reason.
-    const float scope_h = std::min(spare - 8.f, kMaxScopeHeight);
-    P.scope = Box(inner.l, y, inner.w(), scope_h);
-    y += scope_h + 6.f;
-  }
+  P.pages = Box(inner.l, y, inner.w(), kPageTabsHeight);
+  y += kPageTabsHeight + 6.f;
 
-  const float sections_t = y;
-  float sections_b = y;
-  for (size_t i = 0; i < sections.size(); ++i) {
-    sections_b += SectionHeight(sections[i], open[i]) + kSectionGap;
+  // The page: the scope above the fields when it wants one and fits.
+  const float fields_h = rows * kRowPitch;
+  const float spare = inner.b - y - fields_h;
+  const float min_scope = scope == ScopeWant::kFirst ? kScopeHeight : 64.f;
+  if (scope != ScopeWant::kNone && spare - 6.f >= min_scope) {
+    P.show_scope = true;
+    const float h = std::min(spare - 6.f, kMaxScopeHeight);
+    P.scope = Box(inner.l, y, inner.w(), h);
+    y += h + 6.f;
   }
-  P.show_sc_meter = sc_meter && sections_b - sections_t >= 60.f;
+  const int fit = std::clamp(
+      static_cast<int>((inner.b - y + (kRowPitch - kRowHeight)) / kRowPitch), 0,
+      rows);
+  P.show_sc_meter = sc_meter && fit >= 2;
   const float fields_r =
       P.show_sc_meter ? inner.r - kScMeterWidth - kGap : inner.r;
   if (P.show_sc_meter) {
-    P.sc_meter = {inner.r - kScMeterWidth, sections_t, inner.r,
-                  sections_b - kSectionGap};
+    P.sc_meter = {inner.r - kScMeterWidth, y, inner.r,
+                  y + fit * kRowPitch - (kRowPitch - kRowHeight)};
   }
   const float col_w = (fields_r - inner.l - kPad) / 2.f;
-  for (size_t i = 0; i < sections.size(); ++i) {
-    PanelLayout::Section s;
-    s.open = open[i];
-    s.header = Box(inner.l, y, fields_r - inner.l, kSectionHeader);
-    y += kSectionHeader + 3.f;
-    if (s.open) {
-      for (int row = 0; row < sections[i].rows; ++row) {
-        for (int col = 0; col < 2; ++col) {
-          s.cells.push_back(
-              Box(inner.l + col * (col_w + kPad), y, col_w, kFieldHeight));
-        }
-        y += kFieldPitch;
-      }
+  for (int row = 0; row < fit; ++row) {
+    for (int col = 0; col < 2; ++col) {
+      P.cells.push_back(Box(inner.l + col * (col_w + kPad), y + row * kRowPitch,
+                            col_w, kRowHeight));
     }
-    y += kSectionGap;
-    P.sections.push_back(std::move(s));
   }
   return P;
 }

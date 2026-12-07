@@ -53,6 +53,9 @@ class EqGraph final : public iplug::igraphics::IControl {
   static constexpr float kEdgeHalfW = 2.5f;
   static constexpr float kEdgeHalfH = 7.f;
   static constexpr float kTabRadius = 6.5f;
+  // How far from a node, Dyn handle or edge a click (or finger) still grabs
+  // it, when it isn't on one: the nearest within reach wins.
+  static constexpr float kGrabRadius = 22.f;
   // Below this |Global Scale|, dragging a node doesn't change its gain.
   static constexpr double kMinDragGainScale = 0.05;
 
@@ -395,7 +398,7 @@ class EqGraph final : public iplug::igraphics::IControl {
       ShowReadout(GroupParamText(id), x, y, false);
       return;
     }
-    int band = HitNode(x, y);
+    int band = NodeAt(x, y);
     if (band < 0) band = model_.SelectedBand();
     if (band >= 0 && DynBModifier(mod)) {
       ScrollDynRange(band, x, y, mod, d);
@@ -416,7 +419,7 @@ class EqGraph final : public iplug::igraphics::IControl {
   // FabFilter Pro-Q; elsewhere it does nothing (not IControl's reset).
   void OnMouseDblClick(float x, float y,
                        const iplug::igraphics::IMouseMod&) override {
-    const int band = HitNode(x, y);
+    const int band = NodeAt(x, y);
     if (band < 0) return;
     const int id = BandParamId(band, BandField::kBypass);
     model_.SetValueGesture(id, values_[id] >= 0.5 ? 0.0 : 1.0);
@@ -889,6 +892,13 @@ class EqGraph final : public iplug::igraphics::IControl {
     return -1;
   }
 
+  // The node under (x, y), else the nearest within reach.
+  int NodeAt(float x, float y) const {
+    if (const int b = HitNode(x, y); b >= 0) return b;
+    const Pick p = NearestPick(x, y);
+    return p.kind == Pick::kNode ? p.index : -1;
+  }
+
   // What a click grabs: one of the selected band's Shelf edges or Dyn
   // handles, or a band's node.
   struct Pick {
@@ -914,7 +924,7 @@ class EqGraph final : public iplug::igraphics::IControl {
       if (const int e = HitEdge(x, y); e >= 0) return {Pick::kEdge, e};
       if (const int d = HitDynHandle(x, y); d >= 0) return {Pick::kDyn, d};
       const int b = HitNode(x, y);
-      return b >= 0 ? Pick{Pick::kNode, b} : Pick{};
+      return b >= 0 ? Pick{Pick::kNode, b} : NearestPick(x, y);
     }
     std::vector<Pick> all;
     for (int side = 0; side < 2; ++side) {
@@ -936,6 +946,36 @@ class EqGraph final : public iplug::igraphics::IControl {
     if (all.empty()) return {};
     const auto it = std::find(all.begin(), all.end(), last_down_->pick);
     return it == all.end() || it + 1 == all.end() ? all.front() : *(it + 1);
+  }
+  // The nearest edge, Dyn handle or node within kGrabRadius, for a click
+  // that isn't on any of them.
+  Pick NearestPick(float x, float y) const {
+    Pick best;
+    float best_d = kGrabRadius;
+    auto consider = [&](Pick p, float px, float py) {
+      const float d = std::hypot(px - x, py - y);
+      if (d <= best_d) {
+        best_d = d;
+        best = p;
+      }
+    };
+    const int sel = model_.SelectedBand();
+    for (int side = 0; side < 2; ++side) {
+      if (const auto e = EdgePosition(sel, side)) {
+        consider({Pick::kEdge, side}, e->x, e->y);
+      }
+    }
+    for (int dyn = 0; dyn < 2; ++dyn) {
+      if (const auto h = DynHandlePosition(sel, dyn)) {
+        consider({Pick::kDyn, dyn}, h->pos.x, h->pos.y);
+      }
+    }
+    for (int b = 0; b < kNumBands; ++b) {
+      if (const auto n = ShownNodePosition(b)) {
+        consider({Pick::kNode, b}, n->x, n->y);
+      }
+    }
+    return best;
   }
   // A click where the last one was, with no drag since.
   bool RepeatClick(float x, float y) const {

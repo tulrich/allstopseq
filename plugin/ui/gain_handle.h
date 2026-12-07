@@ -96,7 +96,7 @@ class GainHandle final : public iplug::igraphics::IControl {
   }
 
  private:
-  static constexpr float kHitWidth = 14.f;
+  static constexpr float kHitWidth = 24.f;  // Touch-sized.
   static constexpr float kTabWidth = 10.f;
   static constexpr float kTabHalfH = 8.f;
   static constexpr float kReadoutWidth = 50.f;
