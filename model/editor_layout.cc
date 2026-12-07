@@ -12,7 +12,6 @@ constexpr float kDrawerTabWidth = 22.f;
 constexpr float kGripClearance = 14.f;  // The resize grip in the corner.
 
 // Panel rows.
-constexpr float kHeaderHeight = 20.f;
 constexpr float kWarningHeight = 14.f;
 constexpr float kScopeHeight = 60.f;
 constexpr float kMaxScopeHeight = 140.f;
@@ -170,7 +169,7 @@ PanelLayout ComputePanelLayout(const Rect& panel,
   for (size_t i = 0; i < sections.size(); ++i) open[i] = sections[i].want_open;
   auto below = [&] {
     float h =
-        6.f + kHeaderHeight + 4.f + (warning ? kWarningHeight + 2.f : 0.f);
+        6.f + kGroupTabsHeight + 4.f + (warning ? kWarningHeight + 2.f : 0.f);
     for (size_t i = 0; i < sections.size(); ++i) {
       h += SectionHeight(sections[i], open[i]) + kSectionGap;
     }
@@ -214,8 +213,8 @@ PanelLayout ComputePanelLayout(const Rect& panel,
 
   P.divider = Box(inner.l, y + 2.f, inner.w(), 1.f);
   y += 6.f;
-  P.header = Box(inner.l, y, inner.w(), kHeaderHeight);
-  y += kHeaderHeight + 4.f;
+  P.header = Box(inner.l, y, inner.w(), kGroupTabsHeight);
+  y += kGroupTabsHeight + 4.f;
   P.show_warning = warning;
   if (warning) {
     P.warning = Box(inner.l, y, inner.w(), kWarningHeight);

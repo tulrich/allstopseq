@@ -2,6 +2,7 @@
 #define ALLSTOPSEQ_PLUGIN_UI_WIDGETS_H_
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -12,6 +13,7 @@
 
 #include "Controls/ICornerResizerControl.h"
 #include "IControl.h"
+#include "model/editor_layout.h"
 #include "plugin/ui/drawn_state.h"
 #include "plugin/ui/editor_model.h"
 #include "plugin/ui/theme.h"
@@ -375,54 +377,194 @@ class StripPanel final : public iplug::igraphics::IControl {
   bool split_ = false;
 };
 
-// The selected group's title row in the dynamics panel: shape, name,
-// "Detect · Input" and its live D.
-class GroupHeader final : public iplug::igraphics::IControl {
+// The dynamics groups as tabs, G1 to G4: each with its shape, name, detect
+// mode (L Level, V Vowel, P Pitch, S Spectrum), live D (blue, filling from
+// the left) and the gain its bands apply now (yellow, from the middle along
+// the bottom).  Click one to edit it.  Under the tabs, the selected group's
+// detect mode and input, and its D.
+class GroupTabs final : public iplug::igraphics::IControl {
  public:
-  GroupHeader(const iplug::igraphics::IRECT& bounds, EditorModel& model,
-              const int& group)
-      : IControl(bounds), model_(model), group_(group) {
-    mIgnoreMouse = true;
+  static constexpr float kTabHeight = 36.f;
+  static constexpr float kSummaryHeight = 18.f;
+  static_assert(kTabHeight + 2.f + kSummaryHeight == kGroupTabsHeight);
+
+  GroupTabs(const iplug::igraphics::IRECT& bounds, EditorModel& model,
+            const int& group, std::function<void(int)> select,
+            std::function<bool(int)> active, std::function<float(int)> gain_db)
+      : IControl(bounds),
+        model_(model),
+        group_(group),
+        select_(std::move(select)),
+        active_(std::move(active)),
+        gain_db_(std::move(gain_db)) {
+    mDblAsSingleClick = true;
+    SetTooltip(
+        "Dynamics groups: click one to edit it. Its shape marks it in the "
+        "routing map, on the band cards and on the graph.");
   }
+
+  void SetSidechainConnected(bool connected) { sc_connected_ = connected; }
+  int hover_group() const { return hover_; }
+
   void Draw(iplug::igraphics::IGraphics& g) override {
     namespace ig = iplug::igraphics;
     const ParamValues v = model_.Values();
+    const GroupControls d = model_.LiveControls();
+    static const char* const kDetect[] = {"L", "V", "P", "S"};
+    for (int i = 0; i < kNumGroups; ++i) {
+      const ig::IRECT tab = Tab(i);
+      const bool sel = i == group_;
+      const bool active = active_ && active_(i);
+      const float a = active ? 1.f : 0.55f;
+      g.FillRoundRect(sel ? theme::kPanelRaised
+                      : hover_ == i ? theme::kPanelRaised.WithOpacity(0.6f)
+                                    : theme::kPanel,
+                      tab, 4.f);
+      const float dw =
+          static_cast<float>(std::clamp(d[i], 0.0, 1.0)) * tab.W();
+      if (dw > 0.5f) {
+        g.FillRoundRect((active ? theme::kAccent : theme::kTextDim)
+                            .WithOpacity(active ? 0.3f : 0.15f),
+                        tab.GetFromLeft(dw), 4.f);
+      }
+      g.DrawRoundRect(sel ? theme::kAccent : theme::kBorder, tab, 4.f, nullptr,
+                      sel ? 1.5f : 1.f);
+      const float cy = tab.MH();
+      theme::FillGroupGlyph(g, i, tab.L + 11.f, cy, 4.5f,
+                            theme::kText.WithOpacity(a));
+      const std::string name = "G" + std::to_string(i + 1);
+      g.DrawText(theme::Text(theme::kName, theme::kText.WithOpacity(a)),
+                 name.c_str(),
+                 ig::IRECT(tab.L + 19.f, cy - 8.f, tab.L + 42.f, cy + 8.f));
+      const int input = Int(v[GroupParamId(i, GroupField::kInput)]);
+      if (input == 2 && !sc_connected_) {
+        const float tx = tab.R - 13.f;
+        g.DrawTriangle(theme::kCaution, tx + 4.f, cy - 4.f, tx + 8.5f,
+                       cy + 4.f, tx - 0.5f, cy + 4.f);
+      } else {
+        const int detect =
+            std::clamp(Int(v[GroupParamId(i, GroupField::kDetect)]), 0, 3);
+        g.DrawText(theme::Text(theme::kValue, theme::kTextDim, ig::EAlign::Far),
+                   kDetect[detect],
+                   ig::IRECT(tab.L + 40.f, cy - 8.f, tab.R - 7.f, cy + 8.f));
+      }
+      const float u =
+          active && gain_db_ ? std::clamp(gain_db_(i) / 24.f, -1.f, 1.f) : 0.f;
+      if (std::abs(u) > 0.01f) {
+        const float l = tab.L + 5.f, r = tab.R - 5.f;
+        const float mid = 0.5f * (l + r), gx = mid + u * 0.5f * (r - l);
+        g.FillRect(theme::kGain, ig::IRECT(std::min(mid, gx), tab.B - 3.5f,
+                                           std::max(mid, gx), tab.B - 1.5f));
+      }
+    }
+    // The selected group's summary.
     const auto label = [&](GroupField f) {
       const int id = GroupParamId(group_, f);
       const ParamSpec& spec = ParamTable()[id];
-      const int i = static_cast<int>(v[id]);
+      const int i = Int(v[id]);
       return i >= 0 && i < static_cast<int>(spec.enum_labels.size())
                  ? spec.enum_labels[i]
                  : std::string();
     };
-    ig::IRECT r = mRECT;
-    theme::FillGroupGlyph(g, group_, r.L + 6.f, r.MH(), 5.f, theme::kText);
-    r.ReduceFromLeft(16.f);
-    const std::string name = "G" + std::to_string(group_ + 1);
-    g.DrawText(theme::Text(theme::kName), name.c_str(), r.ReduceFromLeft(22.f));
-    char d[24];
-    std::snprintf(
-        d, sizeof(d), "D %d%%",
-        static_cast<int>(model_.LiveControls()[group_] * 100.0 + 0.5));
-    g.DrawText(theme::Text(theme::kValue, theme::kAccent, ig::EAlign::Far), d,
-               r);
-    const std::string summary =
-        label(GroupField::kDetect) + " \xc2\xb7 " + label(GroupField::kInput);
-    g.DrawText(theme::Text(theme::kValue, theme::kTextDim), summary.c_str(),
-               r.GetReducedFromRight(48.f));
+    const ig::IRECT summary =
+        mRECT.GetFromBottom(kSummaryHeight).GetHPadded(-2.f);
+    char dtext[24];
+    std::snprintf(dtext, sizeof(dtext), "D %d%%",
+                  static_cast<int>(d[group_] * 100.0 + 0.5));
+    g.DrawText(theme::Text(theme::kValue, theme::kAccent, ig::EAlign::Far),
+               dtext, summary);
+    const std::string text = "G" + std::to_string(group_ + 1) + "  " +
+                             label(GroupField::kDetect) + " \xc2\xb7 " +
+                             label(GroupField::kInput);
+    g.DrawText(theme::Text(theme::kValue, theme::kTextDim), text.c_str(),
+               summary.GetReducedFromRight(52.f));
   }
-  // Follows the group's live D (in whole percent) and its settings.
+
+  void OnMouseDown(float x, float y,
+                   const iplug::igraphics::IMouseMod&) override {
+    const int i = TabAt(x, y);
+    if (i >= 0 && select_) select_(i);
+    SetDirty(false);
+  }
+  void OnMouseOver(float x, float y,
+                   const iplug::igraphics::IMouseMod& mod) override {
+    IControl::OnMouseOver(x, y, mod);
+    hover_ = TabAt(x, y);
+  }
+  void OnMouseOut() override {
+    IControl::OnMouseOut();
+    hover_ = -1;
+  }
+  // Follows the settings, the selection, hovering, each group's live D and
+  // the applied gains.
   bool IsDirty() override {
-    const bool changed = drawn_.Changed(
-        {model_.Values(), group_,
-         static_cast<int>(model_.LiveControls()[group_] * 100.0 + 0.5)});
+    std::array<int, kNumGroups * 3> live{};
+    const GroupControls d = model_.LiveControls();
+    for (int i = 0; i < kNumGroups; ++i) {
+      live[i * 3] = static_cast<int>(std::lround(d[i] * 200.0));
+      live[i * 3 + 1] = active_ && active_(i) ? 1 : 0;
+      live[i * 3 + 2] =
+          gain_db_ ? static_cast<int>(std::lround(gain_db_(i) * 4.f)) : 0;
+    }
+    const bool changed =
+        drawn_.Changed({model_.Values(), group_, hover_, live, sc_connected_});
     return changed || IControl::IsDirty();
   }
 
  private:
+  static int Int(double x) { return static_cast<int>(std::lround(x)); }
+  iplug::igraphics::IRECT Tab(int i) const {
+    return mRECT.GetFromTop(kTabHeight)
+        .SubRectHorizontal(kNumGroups, i)
+        .GetHPadded(i == 0 || i == kNumGroups - 1 ? -1.f : -2.f);
+  }
+  int TabAt(float x, float y) const {
+    for (int i = 0; i < kNumGroups; ++i) {
+      if (Tab(i).GetHPadded(2.f).Contains(x, y)) return i;
+    }
+    return -1;
+  }
+
   EditorModel& model_;
   const int& group_;
-  DrawnState<std::tuple<ParamValues, int, int>> drawn_;
+  std::function<void(int)> select_;
+  std::function<bool(int)> active_;
+  std::function<float(int)> gain_db_;
+  bool sc_connected_ = false;
+  int hover_ = -1;
+  DrawnState<std::tuple<ParamValues, int, int, std::array<int, kNumGroups * 3>,
+                        bool>>
+      drawn_;
+};
+
+// A window-wide backdrop for a full-size view (the routing map): dims the
+// editor, draws the view's panel with its title, and closes the view on a
+// click outside the panel.
+class Overlay final : public iplug::igraphics::IControl {
+ public:
+  Overlay(const iplug::igraphics::IRECT& bounds, const char* title,
+          std::function<void()> on_close)
+      : IControl(bounds), title_(title), on_close_(std::move(on_close)) {}
+  void SetPanel(const iplug::igraphics::IRECT& panel) { panel_ = panel; }
+  void Draw(iplug::igraphics::IGraphics& g) override {
+    namespace ig = iplug::igraphics;
+    g.FillRect(ig::IColor(150, 0, 0, 0), mRECT);
+    g.FillRoundRect(ig::IColor(110, 0, 0, 0), panel_.GetTranslated(0.f, 6.f),
+                    8.f);
+    g.FillRoundRect(theme::kPanel, panel_, 6.f);
+    g.DrawRoundRect(theme::kBorder, panel_, 6.f);
+    g.DrawText(theme::Text(theme::kName, theme::kText),
+               title_, panel_.GetFromTop(44.f).GetHPadded(-16.f));
+  }
+  void OnMouseDown(float x, float y,
+                   const iplug::igraphics::IMouseMod&) override {
+    if (!panel_.Contains(x, y) && on_close_) on_close_();
+  }
+
+ private:
+  const char* title_;
+  std::function<void()> on_close_;
+  iplug::igraphics::IRECT panel_;
 };
 
 // The compact tier's drawer handle: each group's shape and live D, and

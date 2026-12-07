@@ -99,8 +99,10 @@ Editor::Editor(ig::IGraphics& graphics, EditorModel& model)
   BuildStrip();
   BuildFooter();
   BuildPanel();
+  BuildRoutingOverlay();  // Last: it covers everything.
 #if defined(APP_API)
   drawer_open_ = std::getenv("EEQ_DRAWER_OPEN") != nullptr;  // Screenshots.
+  routing_open_ = std::getenv("EEQ_ROUTING_OPEN") != nullptr;
 #endif
   Layout();
   OnBandSelected(model_.SelectedBand());
@@ -383,10 +385,15 @@ void Editor::BuildPanel() {
   cb.selected_group = [this] { return selected_group_; };
   cb.group_active = [this](int g) { return graph_->group_active(g); };
   cb.group_gain_db = [this](int g) { return graph_->group_gain_db(g); };
-  routing_ = new RoutingMap(ig::IRECT(), model_, std::move(cb));
+  cb.open = [this] { SetRoutingOpen(true); };
+  routing_ = new RoutingMap(ig::IRECT(), model_, std::move(cb), true);
   graphics_.AttachControl(routing_);
-  group_header_ = new GroupHeader(ig::IRECT(), model_, selected_group_);
-  graphics_.AttachControl(group_header_);
+  group_tabs_ = new GroupTabs(
+      ig::IRECT(), model_, selected_group_,
+      [this](int g) { SelectGroup(g); },
+      [this](int g) { return graph_->group_active(g); },
+      [this](int g) { return graph_->group_gain_db(g); });
+  graphics_.AttachControl(group_tabs_);
   warning_ = new ig::ITextControl(ig::IRECT(), "",
                                   theme::Text(theme::kSmall, theme::kCaution));
   warning_->SetIgnoreMouse(true);
@@ -473,6 +480,46 @@ void Editor::BuildPanel() {
       "Listen to the filtered detector input.", kToggle);
 }
 
+void Editor::BuildRoutingOverlay() {
+  routing_overlay_ =
+      new Overlay(ig::IRECT(), "ROUTING", [this] { SetRoutingOpen(false); });
+  graphics_.AttachControl(routing_overlay_);
+  RoutingMap::Callbacks cb;
+  cb.select_group = [this](int g) { SelectGroup(g); };
+  cb.selected_group = [this] { return selected_group_; };
+  cb.group_active = [this](int g) { return graph_->group_active(g); };
+  cb.group_gain_db = [this](int g) { return graph_->group_gain_db(g); };
+  routing_full_ = new RoutingMap(ig::IRECT(), model_, std::move(cb), false);
+  routing_full_->SetBackground(theme::kPanel);
+  graphics_.AttachControl(routing_full_);
+  routing_close_ = new TextButton(ig::IRECT(), "DONE",
+                                  [this] { SetRoutingOpen(false); });
+  graphics_.AttachControl(routing_close_);
+}
+
+void Editor::SetRoutingOpen(bool open) {
+  routing_open_ = open;
+  LayoutRoutingOverlay();
+  graphics_.SetAllControlsDirty();
+}
+
+// The full map fills the window less a margin, with the title and Done
+// above it; its labels and heads scale up with the window, up to 1.6x.
+void Editor::LayoutRoutingOverlay() {
+  const ig::IRECT b = graphics_.GetBounds();
+  const bool show = routing_open_;
+  Place(routing_overlay_, show, b);
+  const ig::IRECT panel = b.GetPadded(-std::clamp(b.W() * 0.03f, 8.f, 28.f));
+  routing_overlay_->SetPanel(panel);
+  const ig::IRECT title = panel.GetFromTop(44.f);
+  Place(routing_close_, show,
+        title.GetFromRight(88.f).GetPadded(-6.f).GetTranslated(-4.f, 0.f));
+  const ig::IRECT area = panel.GetReducedFromTop(44.f).GetPadded(-12.f);
+  routing_full_->SetScale(std::clamp(
+      std::min(area.W() / 380.f, area.H() / 180.f), 1.f, 1.6f));
+  Place(routing_full_, show, area);
+}
+
 void Editor::Layout() {
   const ig::IRECT b = graphics_.GetBounds();
   layout_ = ComputeEditorLayout(b.W(), b.H(), drawer_open_);
@@ -513,6 +560,7 @@ void Editor::Layout() {
   const ParamValues v = model_.Values();
   LayoutCards(v, true);
   LayoutPanel(v, true);
+  LayoutRoutingOverlay();
   graphics_.SetAllControlsDirty();
 }
 
@@ -784,7 +832,7 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
   // everything is redrawn.
   graphics_.SetAllControlsDirty();
 
-  std::vector<ig::IControl*> all = {routing_, group_header_, warning_, scope_,
+  std::vector<ig::IControl*> all = {routing_, group_tabs_, warning_, scope_,
                                     sidechain_meter_};
   if (!L.show_panel) {
     for (ig::IControl* c : all) Place(c, false);
@@ -801,7 +849,7 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
   const PanelLayout P = ComputePanelLayout(L.panel, spec, warn, true);
 
   Place(routing_, true, ToIRECT(P.map));
-  Place(group_header_, true, ToIRECT(P.header));
+  Place(group_tabs_, true, ToIRECT(P.header));
   Place(warning_, P.show_warning, ToIRECT(P.warning));
   Place(scope_, P.show_scope, ToIRECT(P.scope));
   Place(sidechain_meter_, P.show_sc_meter, ToIRECT(P.sc_meter));
@@ -1014,7 +1062,7 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
     if (!now_b.empty()) now += "  B: " + now_b;
   }
   now_readout_->SetStr(now.c_str());
-  const int hover_group = routing_->hover_group();
+  const int hover_group = group_tabs_->hover_group();
   cards_[0].panel->SetNow(now_a.empty() ? "" : "now " + now_a);
   cards_[1].panel->SetNow(now_b.empty() ? "" : "now " + now_b);
   cards_[0].panel->SetHighlight(!now_a.empty() && hover_group == group);
@@ -1117,6 +1165,8 @@ void Editor::Idle(const EditorIdleData& data) {
   output_meter_->SetChannelActive(1, data.out_connected[1]);
   sc_connected_ = data.in_connected[2] || data.in_connected[3];
   routing_->SetSidechainConnected(sc_connected_);
+  routing_full_->SetSidechainConnected(sc_connected_);
+  group_tabs_->SetSidechainConnected(sc_connected_);
 
   // Detector history and analyzer input from the audio thread.
   DetectorFrame frames[64];

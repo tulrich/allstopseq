@@ -36,11 +36,14 @@ namespace eeq {
 // before each turn shows that band's color.  Under the ports: each band's
 // type icon.
 //
-// Every crossing of a group row and a port column has a faint dot.  Click
-// an empty crossing to connect that port to the group (Dyn On, Range 0; a
-// port connected elsewhere moves, keeping its range), and a joined one to
-// disconnect it; either selects the band and group.  Click a source crossing to
-// change the group's input, a group head to select it, a band's foot to
+// Two uses: a thumbnail in the dynamics panel, which only shows the routing
+// (click it to open the full map), and the full map over the window, where
+// columns and rows are large enough to touch.  In the full map every
+// crossing of a group row and a port column has a faint dot: click an empty
+// crossing to connect that port to the group (Dyn On, Range 0; a port
+// connected elsewhere moves, keeping its range), and a joined one to
+// disconnect it; either selects the band and group.  Click a source crossing
+// to change the group's input, a group head to select it, a band's foot to
 // select it.
 class RoutingMap final : public iplug::igraphics::IControl {
  public:
@@ -49,27 +52,35 @@ class RoutingMap final : public iplug::igraphics::IControl {
     std::function<int()> selected_group;
     std::function<bool(int)> group_active;
     std::function<float(int)> group_gain_db;
+    std::function<void()> open;  // The thumbnail was clicked.
   };
 
+  // `thumbnail`: shows the routing only; a click calls `open`.
   RoutingMap(const iplug::igraphics::IRECT& bounds, EditorModel& model,
-             Callbacks callbacks)
-      : IControl(bounds), model_(model), cb_(std::move(callbacks)) {
+             Callbacks callbacks, bool thumbnail)
+      : IControl(bounds),
+        model_(model),
+        cb_(std::move(callbacks)),
+        thumbnail_(thumbnail) {
     // A quick second click arrives as a double-click; count it as a click.
     mDblAsSingleClick = true;
     SetTooltip(
-        "Routing. Click an empty crossing to connect a band's Dyn A (left) "
-        "or Dyn B (right) port to a group; click a connection to remove "
-        "it. Click where a group's feed meets a source line (IN = "
-        "input, the EQ box = the bands' sum, SC = sidechain) to choose what "
-        "it listens to.");
+        thumbnail
+            ? "Routing: which groups move which bands. Click to open the "
+              "routing map and change it."
+            : "Click an empty crossing to connect a band's Dyn A (left) or "
+              "Dyn B (right) port to a group; click a connection to remove "
+              "it. Click where a group's feed meets a source line (IN = "
+              "input, the EQ box = the bands' sum, SC = sidechain) to choose "
+              "what it listens to.");
   }
 
   // The panel color behind the map, used to break lines where they cross.
   void SetBackground(const iplug::igraphics::IColor& c) { background_ = c; }
   void SetSidechainConnected(bool connected) { sc_connected_ = connected; }
-
-  int hover_band() const { return hover_.band; }
-  int hover_group() const { return hover_.group; }
+  // Scales the labels, heads, arrows and lines (the columns and rows fill
+  // the control whatever the scale).
+  void SetScale(float scale) { scale_ = scale; }
 
   void Draw(iplug::igraphics::IGraphics& g) override;
   // Follows the routing, the selection, hovering, each group's live D and
@@ -93,8 +104,9 @@ class RoutingMap final : public iplug::igraphics::IControl {
     const bool changed = drawn_.Changed(
         {model_.Values(), model_.SelectedBand(),
          cb_.selected_group ? cb_.selected_group() : 0, d, active,
-         std::array<int, 5>{static_cast<int>(hover_.part), hover_.band,
-                            hover_.slot, hover_.group, hover_.source},
+         std::array<int, 6>{static_cast<int>(hover_.part), hover_.band,
+                            hover_.slot, hover_.group, hover_.source,
+                            mMouseIsOver ? 1 : 0},
          sc_connected_, amount});
     return changed || IControl::IsDirty();
   }
@@ -104,7 +116,7 @@ class RoutingMap final : public iplug::igraphics::IControl {
   void OnMouseOver(float x, float y,
                    const iplug::igraphics::IMouseMod& mod) override {
     IControl::OnMouseOver(x, y, mod);
-    hover_ = HitTest(x, y);
+    if (!thumbnail_) hover_ = HitTest(x, y);
   }
   void OnMouseOut() override {
     IControl::OnMouseOut();
@@ -125,7 +137,7 @@ class RoutingMap final : public iplug::igraphics::IControl {
     double range = 0.0;
   };
 
-  // Geometry (see kMapTopHeight and kMapBottomHeight).
+  // Geometry at scale 1 (see kMapTopHeight and kMapBottomHeight).
   static constexpr float kBusX[3] = {9.f, 31.f, 52.f};
   static constexpr float kHeadL = 60.f;
   static constexpr float kHeadW = 48.f;
@@ -134,35 +146,40 @@ class RoutingMap final : public iplug::igraphics::IControl {
   static constexpr float kArrow = 7.5f;
   static constexpr float kFeedWidth = 3.f;  // Like the band lines.
 
+  float S(float v) const { return v * scale_; }
   float Row() const {
-    return std::max(kMapMinRow, (mRECT.H() - kMapTopHeight - kMapBottomHeight) /
-                                    kNumGroups);
+    return std::max(S(kMapMinRow),
+                    (mRECT.H() - S(kMapTopHeight) - S(kMapBottomHeight)) /
+                        kNumGroups);
   }
-  float RowsTop() const { return mRECT.T + kMapTopHeight; }
+  float RowsTop() const { return mRECT.T + S(kMapTopHeight); }
   float RowsBottom() const { return RowsTop() + kNumGroups * Row(); }
   float GroupY(int group) const { return RowsTop() + (group + 0.5f) * Row(); }
-  float BusX(int source) const { return mRECT.L + kBusX[source]; }
+  float BusX(int source) const { return mRECT.L + S(kBusX[source]); }
   // The band sum's EQ box, which the SUM line drops from.
   iplug::igraphics::IRECT SumBox() const {
-    return iplug::igraphics::IRECT(BusX(1) - 9.f, mRECT.T + 2.f, BusX(1) + 9.f,
-                                   mRECT.T + 16.f);
+    return iplug::igraphics::IRECT(BusX(1) - S(9.f), mRECT.T + S(2.f),
+                                   BusX(1) + S(9.f), mRECT.T + S(16.f));
   }
   iplug::igraphics::IRECT Head(int group) const {
     const float t = RowsTop() + group * Row();
-    return iplug::igraphics::IRECT(mRECT.L + kHeadL, t + 2.f,
-                                   mRECT.L + kHeadL + kHeadW, t + Row() - 2.f);
+    const float h = std::min(Row() - S(4.f), S(28.f));
+    const float mid = t + Row() / 2.f;
+    return iplug::igraphics::IRECT(mRECT.L + S(kHeadL), mid - h / 2.f,
+                                   mRECT.L + S(kHeadL + kHeadW), mid + h / 2.f);
   }
   float ColW() const {
-    return std::max(0.f, (mRECT.R - 2.f - mRECT.L - kBandsL) / kNumBands);
+    return std::max(0.f, (mRECT.R - S(2.f) - mRECT.L - S(kBandsL)) / kNumBands);
   }
-  float ColL(int band) const { return mRECT.L + kBandsL + band * ColW(); }
+  float ColL(int band) const { return mRECT.L + S(kBandsL) + band * ColW(); }
   float PortX(int band, int slot) const {
     return ColL(band) + ColW() * (slot == 0 ? 0.3f : 0.7f);
   }
-  float PortY() const { return RowsBottom() + 9.f; }  // Arrow tips.
+  float PortY() const { return RowsBottom() + S(9.f); }  // Arrow tips.
   iplug::igraphics::IRECT IconRect(int band) const {
-    return iplug::igraphics::IRECT(ColL(band) + 2.f, PortY() + 4.f,
-                                   ColL(band) + ColW() - 2.f, mRECT.B - 1.f);
+    return iplug::igraphics::IRECT(ColL(band) + S(2.f), PortY() + S(4.f),
+                                   ColL(band) + ColW() - S(2.f),
+                                   std::min(mRECT.B - 1.f, PortY() + S(19.f)));
   }
 
   Port PortOf(const ParamValues& v, int band, int slot) const {
@@ -202,11 +219,13 @@ class RoutingMap final : public iplug::igraphics::IControl {
 
   EditorModel& model_;
   Callbacks cb_;
+  bool thumbnail_;
+  float scale_ = 1.f;
   iplug::igraphics::IColor background_ = theme::kPanel;
   bool sc_connected_ = false;
   Hit hover_;
   DrawnState<std::tuple<ParamValues, int, int, std::array<int, kNumGroups>,
-                        std::array<bool, kNumGroups>, std::array<int, 5>,
+                        std::array<bool, kNumGroups>, std::array<int, 6>,
                         bool, std::array<int, kNumBands * 2>>>
       drawn_;
 };
@@ -220,8 +239,9 @@ inline RoutingMap::Hit RoutingMap::HitTest(float x, float y) const {
       h.group = gi;
       return h;
     }
+    // Each source's line takes the width halfway to its neighbours.
     for (int s = 0; s < 3; ++s) {
-      if (std::abs(x - BusX(s)) <= 8.f &&
+      if (std::abs(x - BusX(s)) <= S(10.f) &&
           std::abs(y - GroupY(gi)) <= Row() / 2.f) {
         h.part = Part::kSource;
         h.group = gi;
@@ -231,9 +251,9 @@ inline RoutingMap::Hit RoutingMap::HitTest(float x, float y) const {
     }
   }
   const float cw = ColW();
-  if (x < mRECT.L + kBandsL || cw <= 0.f) return h;
-  const int band = std::clamp(static_cast<int>((x - mRECT.L - kBandsL) / cw), 0,
-                              kNumBands - 1);
+  if (x < mRECT.L + S(kBandsL) || cw <= 0.f) return h;
+  const int band = std::clamp(
+      static_cast<int>((x - mRECT.L - S(kBandsL)) / cw), 0, kNumBands - 1);
   h.band = band;
   if (y >= RowsTop() && y < RowsBottom()) {
     h.part = Part::kCrossing;
@@ -276,6 +296,12 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
   const float py = PortY();
   const bool any_hover = hover_.band >= 0 || hover_.group >= 0;
   const ig::IColor lit_col = Over(theme::kPanelRaised, background_, 0.6f);
+  const float feed_w = S(kFeedWidth), corner = S(kCorner), arrow = S(kArrow);
+
+  // The thumbnail opens the full map: outlined while the pointer is over it.
+  if (thumbnail_ && mMouseIsOver) {
+    g.FillRoundRect(lit_col, mRECT, 4.f);
+  }
 
   std::array<int, kNumGroups> input{};
   for (int gi = 0; gi < kNumGroups; ++gi) {
@@ -292,9 +318,9 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
   for (int b = 0; b < kNumBands; ++b) {
     const ig::IRECT col(ColL(b) + 1.f, mRECT.T, ColL(b) + cw - 1.f, mRECT.B);
     if (b == sel_band) {
-      g.FillRoundRect(theme::kPanelRaised, col, 3.f);
+      g.FillRoundRect(theme::kPanelRaised, col, S(3.f));
     } else if (BandLit(v, b)) {
-      g.FillRoundRect(lit_col, col, 3.f);
+      g.FillRoundRect(lit_col, col, S(3.f));
     }
   }
 
@@ -305,7 +331,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
   const ig::IColor sc_color =
       sc_connected_ ? theme::kTextDim : theme::kCaution.WithOpacity(0.7f);
   // Where each source's line starts: under its label, or the sum's box.
-  auto bus_t = [&](int s) { return s == 1 ? SumBox().B : mRECT.T + 19.f; };
+  auto bus_t = [&](int s) { return s == 1 ? SumBox().B : mRECT.T + S(19.f); };
   std::array<bool, kNumGroups> used{};  // Some band follows the group.
   for (int b = 0; b < kNumBands; ++b) {
     for (int s = 0; s < 2; ++s) {
@@ -322,23 +348,26 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     const ig::IColor c = s == 2 ? sc_color : theme::kTextDim;
     const ig::IColor shown = fed ? c : c.WithOpacity(0.5f);
     if (kSources[s]) {
-      g.DrawText(
-          theme::Text(theme::kSmall, shown, ig::EAlign::Center), kSources[s],
-          ig::IRECT(BusX(s) - 15.f, mRECT.T, BusX(s) + 15.f, mRECT.T + 17.f));
+      g.DrawText(theme::Text(S(theme::kSmall), shown, ig::EAlign::Center),
+                 kSources[s],
+                 ig::IRECT(BusX(s) - S(15.f), mRECT.T, BusX(s) + S(15.f),
+                           mRECT.T + S(17.f)));
     } else {
       // The band sum: the input through the EQ, drawn as IN feeding a box
       // with an EQ curve.
       const ig::IRECT box = SumBox();
-      g.DrawLine(shown, BusX(0) + 8.f, box.MH(), box.L, box.MH(), nullptr,
-                 kFeedWidth);
-      g.FillRoundRect(background_, box, 3.f);
-      g.DrawRoundRect(shown, box, 3.f, nullptr, 1.5f);
-      BandRibbon::DrawIcon(g, BandType::kPeak, box.GetPadded(-3.f), shown);
+      g.DrawLine(shown, BusX(0) + S(8.f), box.MH(), box.L, box.MH(), nullptr,
+                 feed_w);
+      g.FillRoundRect(background_, box, S(3.f));
+      g.DrawRoundRect(shown, box, S(3.f), nullptr, S(1.5f));
+      BandRibbon::DrawIcon(g, BandType::kPeak, box.GetPadded(-S(3.f)), shown);
     }
     // Faint dots where a group could listen to this source.
-    for (int gi = 0; gi < kNumGroups; ++gi) {
-      g.FillCircle(theme::kTextDim.WithOpacity(0.4f), BusX(s), GroupY(gi),
-                   1.6f);
+    if (!thumbnail_) {
+      for (int gi = 0; gi < kNumGroups; ++gi) {
+        g.FillCircle(theme::kTextDim.WithOpacity(0.4f), BusX(s), GroupY(gi),
+                     S(1.6f));
+      }
     }
   }
   // Drops first, so the feeds' runs break the other sources' lines.
@@ -348,10 +377,10 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       const ig::IColor c = feed_color(gi);
       const float x = BusX(input[gi]), y = GroupY(gi);
       if (input[gi] == 2 && !sc_connected_) {
-        g.DrawDottedLine(c, x, bus_t(input[gi]), x, y - kCorner, nullptr,
-                         kFeedWidth, 4.f);
+        g.DrawDottedLine(c, x, bus_t(input[gi]), x, y - corner, nullptr, feed_w,
+                         S(4.f));
       } else {
-        g.DrawLine(c, x, bus_t(input[gi]), x, y - kCorner, nullptr, kFeedWidth);
+        g.DrawLine(c, x, bus_t(input[gi]), x, y - corner, nullptr, feed_w);
       }
     }
   }
@@ -360,16 +389,16 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     const ig::IColor c = feed_color(gi);
     const float x = BusX(input[gi]), y = GroupY(gi);
     const float head_l = Head(gi).L;
-    g.DrawLine(background_, x + kCorner, y, head_l, y, nullptr,
-               kFeedWidth + 2.5f);
+    g.DrawLine(background_, x + corner, y, head_l, y, nullptr,
+               feed_w + S(2.5f));
     g.PathClear();
-    g.PathMoveTo(x, y - kCorner);
-    g.PathQuadraticBezierTo(x, y, x + kCorner, y);
-    g.PathStroke(c, kFeedWidth);
+    g.PathMoveTo(x, y - corner);
+    g.PathQuadraticBezierTo(x, y, x + corner, y);
+    g.PathStroke(c, feed_w);
     if (sc && !sc_connected_) {
-      g.DrawDottedLine(c, x + kCorner, y, head_l, y, nullptr, kFeedWidth, 4.f);
+      g.DrawDottedLine(c, x + corner, y, head_l, y, nullptr, feed_w, S(4.f));
     } else {
-      g.DrawLine(c, x + kCorner, y, head_l, y, nullptr, kFeedWidth);
+      g.DrawLine(c, x + corner, y, head_l, y, nullptr, feed_w);
     }
   }
 
@@ -378,7 +407,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       // An unused group shows a dark stub (the selected one in the accent).
       const float l = Head(gi).R;
       g.DrawLine(gi == sel_group ? theme::kAccent : theme::kGridStrong, l,
-                 GroupY(gi), l + 8.f, GroupY(gi), nullptr, 3.f);
+                 GroupY(gi), l + S(8.f), GroupY(gi), nullptr, S(3.f));
     }
   }
 
@@ -391,54 +420,61 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     const bool lit = GroupLit(v, gi);
     const float a = active ? 1.f : 0.55f;
     g.FillRoundRect(gi == sel_group ? theme::kPanelRaised : theme::kPanel, head,
-                    3.f);
+                    S(3.f));
     // Live D fills the head from the left, behind the name.
     const float dw = static_cast<float>(std::clamp(d[gi], 0.0, 1.0)) * head.W();
     if (dw > 0.5f) {
       g.FillRoundRect((active ? theme::kAccent : theme::kTextDim)
                           .WithOpacity(active ? 0.3f : 0.15f),
-                      head.GetFromLeft(dw), 3.f);
+                      head.GetFromLeft(dw), S(3.f));
     }
     g.DrawRoundRect(gi == sel_group ? theme::kAccent
                     : lit           ? theme::kText
                                     : theme::kBorder,
-                    head, 3.f);
+                    head, S(3.f));
     const float ty = head.MH();
-    theme::FillGroupGlyph(g, gi, head.L + 8.f, ty, 3.5f,
+    theme::FillGroupGlyph(g, gi, head.L + S(8.f), ty, S(3.5f),
                           theme::kText.WithOpacity(a));
     const std::string name = "G" + std::to_string(gi + 1);
-    g.DrawText(theme::Text(theme::kName, theme::kText.WithOpacity(a)),
+    g.DrawText(theme::Text(S(theme::kName), theme::kText.WithOpacity(a)),
                name.c_str(),
-               ig::IRECT(head.L + 14.f, ty - 7.f, head.L + 34.f, ty + 7.f));
+               ig::IRECT(head.L + S(14.f), ty - S(7.f), head.L + S(34.f),
+                         ty + S(7.f)));
     if (input[gi] == 2 && !sc_connected_) {
-      const float tx = head.R - 12.f;
-      g.DrawTriangle(theme::kCaution, tx + 4.f, ty - 4.f, tx + 8.5f, ty + 4.f,
-                     tx - 0.5f, ty + 4.f);
+      const float tx = head.R - S(12.f);
+      g.DrawTriangle(theme::kCaution, tx + S(4.f), ty - S(4.f), tx + S(8.5f),
+                     ty + S(4.f), tx - S(0.5f), ty + S(4.f));
     } else {
       const int detect =
           std::clamp(static_cast<int>(
                          std::lround(v[GroupParamId(gi, GroupField::kDetect)])),
                      0, 3);
-      g.DrawText(theme::Text(theme::kValue, theme::kTextDim, ig::EAlign::Far),
-                 kDetect[detect],
-                 ig::IRECT(head.L + 30.f, ty - 7.f, head.R - 5.f, ty + 7.f));
+      g.DrawText(
+          theme::Text(S(theme::kValue), theme::kTextDim, ig::EAlign::Far),
+          kDetect[detect],
+          ig::IRECT(head.L + S(30.f), ty - S(7.f), head.R - S(5.f),
+                    ty + S(7.f)));
     }
     // The applied gain, from the middle along the bottom edge.
-    if (active && cb_.group_gain_db) {
-      const float u = std::clamp(cb_.group_gain_db(gi) / 24.f, -1.f, 1.f);
-      const float l = head.L + 4.f, r = head.R - 4.f;
+    const float u = active && cb_.group_gain_db
+                        ? std::clamp(cb_.group_gain_db(gi) / 24.f, -1.f, 1.f)
+                        : 0.f;
+    if (std::abs(u) > 0.01f) {
+      const float l = head.L + S(4.f), r = head.R - S(4.f);
       const float mid = 0.5f * (l + r), gx = mid + u * 0.5f * (r - l);
-      g.FillRect(theme::kGain, ig::IRECT(std::min(mid, gx), head.B - 2.5f,
-                                         std::max(mid, gx), head.B - 1.f));
+      g.FillRect(theme::kGain, ig::IRECT(std::min(mid, gx), head.B - S(2.5f),
+                                         std::max(mid, gx), head.B - S(1.f)));
     }
   }
 
   // Faint dots where the crossings are; band lines cover the joined ones.
-  for (int b = 0; b < kNumBands; ++b) {
-    for (int s = 0; s < 2; ++s) {
-      for (int gi = 0; gi < kNumGroups; ++gi) {
-        g.FillCircle(theme::kTextDim.WithOpacity(0.4f), PortX(b, s), GroupY(gi),
-                     1.6f);
+  if (!thumbnail_) {
+    for (int b = 0; b < kNumBands; ++b) {
+      for (int s = 0; s < 2; ++s) {
+        for (int gi = 0; gi < kNumGroups; ++gi) {
+          g.FillCircle(theme::kTextDim.WithOpacity(0.4f), PortX(b, s),
+                       GroupY(gi), S(1.6f));
+        }
       }
     }
   }
@@ -453,7 +489,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     return theme::BandColor(b).WithOpacity(a);
   };
   auto line_width = [&](int b) {
-    return BandLit(v, b) || b == sel_band ? 3.6f : 3.f;
+    return S(BandLit(v, b) || b == sel_band ? 3.6f : 3.f);
   };
   // Rows first, so the drops below break the rows they cross; right to left,
   // so the shorter runs lie on top.
@@ -462,10 +498,11 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       const Port& p = ports[b][s];
       if (!p.on) continue;
       const float y = GroupY(p.group);
-      g.DrawLine(band_color(b), Head(p.group).R, y, PortX(b, s) - kCorner, y,
+      g.DrawLine(band_color(b), Head(p.group).R, y, PortX(b, s) - corner, y,
                  nullptr, line_width(b));
     }
   }
+  const float aw = S(4.f);  // Arrowhead half width.
   for (int b = 0; b < kNumBands; ++b) {
     const auto type =
         static_cast<BandType>(std::lround(v[BandParamId(b, BandField::kType)]));
@@ -478,26 +515,26 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       const Port& p = ports[b][s];
       const float x = PortX(b, s);
       if (!p.on) {
-        g.DrawCircle(theme::kGridStrong, x, py - 3.f, 2.5f);
+        g.DrawCircle(theme::kGridStrong, x, py - S(3.f), S(2.5f));
         continue;
       }
       const float y = GroupY(p.group);
       const float w = line_width(b);
-      g.DrawLine(halo, x, y + kCorner, x, py - kArrow, nullptr, w + 2.5f);
-      g.DrawLine(color, x, y + kCorner, x, py - kArrow, nullptr, w);
+      g.DrawLine(halo, x, y + corner, x, py - arrow, nullptr, w + S(2.5f));
+      g.DrawLine(color, x, y + corner, x, py - arrow, nullptr, w);
       g.PathClear();
-      g.PathMoveTo(x - kCorner, y);
-      g.PathQuadraticBezierTo(x, y, x, y + kCorner);
+      g.PathMoveTo(x - corner, y);
+      g.PathQuadraticBezierTo(x, y, x, y + corner);
       g.PathStroke(color, w);
       // Arrowhead where the group's signal enters the port, filled as far
       // as the assignment is applied now.
       const float amount =
           static_cast<float>(PortAmount(live_bands, b, s));
-      g.FillTriangle(halo, x, py, x - 4.f, py - kArrow, x + 4.f, py - kArrow);
+      g.FillTriangle(halo, x, py, x - aw, py - arrow, x + aw, py - arrow);
       g.FillTriangle(color.WithOpacity(color.A / 255.f * amount), x, py,
-                     x - 4.f, py - kArrow, x + 4.f, py - kArrow);
-      g.DrawTriangle(color, x, py, x - 4.f, py - kArrow, x + 4.f, py - kArrow,
-                     nullptr, 1.4f);
+                     x - aw, py - arrow, x + aw, py - arrow);
+      g.DrawTriangle(color, x, py, x - aw, py - arrow, x + aw, py - arrow,
+                     nullptr, S(1.4f));
     }
     const ig::IRECT icon = IconRect(b);
     BandRibbon::DrawIcon(
@@ -508,21 +545,35 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
   if (hover_.part == Part::kCrossing) {
     const Port& p = ports[hover_.band][hover_.slot];
     const float x = PortX(hover_.band, hover_.slot), y = GroupY(hover_.group);
-    const float hw = std::min(cw * 0.25f, 7.f);
-    const ig::IRECT cell(x - hw, y - 7.f, x + hw, y + 7.f);
-    g.DrawRoundRect(theme::kText.WithOpacity(0.35f), cell, 2.f);
+    const float hw = std::min(cw * 0.25f, S(7.f));
+    const ig::IRECT cell(x - hw, y - S(7.f), x + hw, y + S(7.f));
+    g.DrawRoundRect(theme::kText.WithOpacity(0.35f), cell, S(2.f));
     if (!(p.on && p.group == hover_.group)) {
-      g.DrawText(theme::Text(theme::kValue, theme::kText, ig::EAlign::Center),
-                 "+", cell);
+      g.DrawText(
+          theme::Text(S(theme::kValue), theme::kText, ig::EAlign::Center), "+",
+          cell);
     }
   } else if (hover_.part == Part::kSource) {
     g.DrawCircle(theme::kText.WithOpacity(0.6f), BusX(hover_.source),
-                 GroupY(hover_.group), 5.f);
+                 GroupY(hover_.group), S(5.f));
+  }
+
+  // The thumbnail's "open" sign, at the top right.
+  if (thumbnail_) {
+    const float r = mRECT.R - 4.f, t = mRECT.T + 4.f, k = 7.f;
+    const ig::IColor c = mMouseIsOver ? theme::kText : theme::kTextDim;
+    g.DrawLine(c, r - k, t, r, t, nullptr, 1.5f);
+    g.DrawLine(c, r, t, r, t + k, nullptr, 1.5f);
+    g.DrawLine(c, r, t, r - k - 2.f, t + k + 2.f, nullptr, 1.5f);
   }
 }
 
 inline void RoutingMap::OnMouseDown(float x, float y,
                                     const iplug::igraphics::IMouseMod& mod) {
+  if (thumbnail_) {
+    if (cb_.open) cb_.open();
+    return;
+  }
   const Hit h = HitTest(x, y);
   const ParamValues v = model_.Values();
   switch (h.part) {

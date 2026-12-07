@@ -20,7 +20,8 @@ class CardPanel;
 class DrawerTab;
 class EqGraph;
 class GainHandle;
-class GroupHeader;
+class GroupTabs;
+class Overlay;
 class LevelMeter;
 class MiniLabel;
 class Panel;
@@ -93,6 +94,9 @@ class Editor {
   void BuildStrip();
   void BuildFooter();
   void BuildPanel();
+  void BuildRoutingOverlay();
+  void SetRoutingOpen(bool open);
+  void LayoutRoutingOverlay();
   ParamField* AddBandField(BandField f, const char* label, float label_width,
                            int style);
 
@@ -193,8 +197,8 @@ class Editor {
   // Dynamics panel.
   DrawerTab* drawer_tab_ = nullptr;
   Panel* panel_bg_ = nullptr;
-  RoutingMap* routing_ = nullptr;
-  GroupHeader* group_header_ = nullptr;
+  RoutingMap* routing_ = nullptr;  // The thumbnail.
+  GroupTabs* group_tabs_ = nullptr;
   iplug::igraphics::ITextControl* warning_ = nullptr;
   DetectorScope* scope_ = nullptr;
   std::array<Section, 3> sections_;
@@ -204,6 +208,12 @@ class Editor {
     ParamField* control;
   };
   std::vector<GroupFieldControl> group_fields_;
+
+  // The full routing map, over the window while open.
+  Overlay* routing_overlay_ = nullptr;
+  RoutingMap* routing_full_ = nullptr;
+  TextButton* routing_close_ = nullptr;
+  bool routing_open_ = false;
 
   DetectorHistory history_;
   SpectrumAnalyzer pre_analyzer_;

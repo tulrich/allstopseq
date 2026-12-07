@@ -92,11 +92,14 @@ struct PanelSection {
   int fold_priority = 0;  // Folded first (lowest) when space runs out.
 };
 
+// The group tabs and the selected group's summary line under them.
+inline constexpr float kGroupTabsHeight = 56.f;
+
 struct PanelLayout {
   Rect map;
   float map_row = 26.f;  // Height of one group's row in the map.
   Rect divider;
-  Rect header;
+  Rect header;  // The group tabs (kGroupTabsHeight).
   bool show_warning = false;
   Rect warning;
   bool show_scope = false;
