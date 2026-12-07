@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -108,7 +109,11 @@ class RoutingMap final : public iplug::igraphics::IControl {
                             hover_.slot, hover_.group, hover_.source,
                             mMouseIsOver ? 1 : 0},
          sc_connected_, amount});
-    return changed || IControl::IsDirty();
+    // Pulses move every frame while anything acts.
+    bool pulsing = false;
+    for (const int a : amount) pulsing |= a > 0;
+    for (int g = 0; g < kNumGroups; ++g) pulsing |= active[g] && d[g] > 6;
+    return changed || pulsing || IControl::IsDirty();
   }
 
   void OnMouseDown(float x, float y,
@@ -539,6 +544,57 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     const ig::IRECT icon = IconRect(b);
     BandRibbon::DrawIcon(
         g, type, icon, theme::BandColor(b).WithOpacity(bypassed ? 0.4f : 1.f));
+  }
+
+  // Pulses: dots running from each group's source into its head while its
+  // D is up, and from the head along the row and down into each port, as
+  // bright as the assignment is applied now.  They travel at a steady
+  // speed, fading in and out at each end.
+  {
+    using Clock = std::chrono::steady_clock;
+    static const Clock::time_point start = Clock::now();
+    const float t =
+        std::chrono::duration<float>(Clock::now() - start).count();
+    const float spacing = S(22.f), dot = S(2.1f);
+    const float phase = std::fmod(t * S(34.f), spacing);
+    using Run = std::array<std::array<float, 2>, 3>;
+    auto pulse = [&](const Run& pts, const ig::IColor& c, float alpha) {
+      if (alpha < 0.03f) return;
+      const float l0 = std::hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+      const float l1 = std::hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]);
+      const float total = l0 + l1;
+      for (float dist = phase; dist < total; dist += spacing) {
+        const int i = dist < l0 ? 0 : 1;
+        const float u = i == 0 ? dist / std::max(l0, 1e-3f)
+                               : (dist - l0) / std::max(l1, 1e-3f);
+        const float x = pts[i][0] + u * (pts[i + 1][0] - pts[i][0]);
+        const float y = pts[i][1] + u * (pts[i + 1][1] - pts[i][1]);
+        const float edge =
+            std::clamp(std::min(dist, total - dist) / spacing, 0.f, 1.f);
+        g.FillCircle(c.WithOpacity(0.22f * alpha * edge), x, y, 2.4f * dot);
+        g.FillCircle(c.WithOpacity(alpha * edge), x, y, dot);
+      }
+    };
+    for (int gi = 0; gi < kNumGroups; ++gi) {
+      const bool active = cb_.group_active && cb_.group_active(gi);
+      if (!active || (input[gi] == 2 && !sc_connected_)) continue;
+      const float x = BusX(input[gi]), y = GroupY(gi);
+      pulse({{{x, bus_t(input[gi])}, {x, y}, {Head(gi).L, y}}}, theme::kText,
+            0.85f * static_cast<float>(std::clamp(d[gi], 0.0, 1.0)));
+    }
+    for (int b = 0; b < kNumBands; ++b) {
+      const ig::IColor base = band_color(b);
+      const ig::IColor light =
+          Over(ig::IColor(255, 255, 255, 255), theme::BandColor(b), 0.55f);
+      for (int s = 0; s < 2; ++s) {
+        const Port& p = ports[b][s];
+        if (!p.on) continue;
+        const float x = PortX(b, s), y = GroupY(p.group);
+        pulse({{{Head(p.group).R, y}, {x, y}, {x, py - arrow}}}, light,
+              base.A / 255.f *
+                  static_cast<float>(PortAmount(live_bands, b, s)));
+      }
+    }
   }
 
   // "+" on a hovered empty crossing; a ring on a hovered source crossing.
