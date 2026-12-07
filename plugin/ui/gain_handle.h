@@ -7,6 +7,7 @@
 
 #include "IControl.h"
 #include "model/slot_mapping.h"
+#include "plugin/ui/hold.h"
 #include "plugin/ui/theme.h"
 
 namespace eeq {
@@ -14,7 +15,8 @@ namespace eeq {
 // Output Gain as a tab on the EQ graph's right edge, at the gain's level on
 // the graph's dB scale, so it sits where the curve's flat parts are drawn
 // (the graph raises its responses by the Output Gain).  Drag it vertically
-// (Shift = fine); double-click or Option-click for 0 dB.  Its readout shows
+// (Shift, or moving left into the graph, = fine); double-click or
+// Option-click for 0 dB.  Its readout shows
 // beside it while the gain isn't 0 dB or the tab is hovered.
 //
 // The control covers a strip of the graph wide enough for the readout, but
@@ -62,6 +64,7 @@ class GainHandle final : public iplug::igraphics::IControl {
       return;
     }
     dragging_ = true;
+    down_x_ = x;
     raw_ = GetParam() ? GetParam()->GetNormalized() : GetValue();
     SetDirty(false);
   }
@@ -74,8 +77,9 @@ class GainHandle final : public iplug::igraphics::IControl {
     // plugin snaps to detents; accumulate unsnapped so small moves add up.
     const double db_per_px = range_db_ / (0.5 * mRECT.H());
     const double span = p->GetMax() - p->GetMin();
-    raw_ = std::clamp(raw_ - dy * db_per_px / span * (mod.S ? 0.1 : 1.0), 0.0,
-                      1.0);
+    // Shift, or moving left into the graph, is fine.
+    const double gear = mod.S ? 0.1 : ScrubGear(x - down_x_);
+    raw_ = std::clamp(raw_ - dy * db_per_px / span * gear, 0.0, 1.0);
     SetValue(raw_);
     SetDirty(true);
   }
@@ -110,6 +114,7 @@ class GainHandle final : public iplug::igraphics::IControl {
 
   double range_db_;
   double raw_ = 0.0;
+  float down_x_ = 0.f;
   bool dragging_ = false;
 };
 

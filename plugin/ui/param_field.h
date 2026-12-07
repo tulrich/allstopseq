@@ -8,16 +8,19 @@
 #include <vector>
 
 #include "IControl.h"
+#include "plugin/ui/hold.h"
 #include "plugin/ui/theme.h"
 
 namespace eeq {
 
 // A compact "LABEL [ value ]" control bound to one parameter (ABOUT.md
-// section 4).  Continuous parameters: drag vertically (Shift = fine) or use
-// the wheel; double-click to type a value.  Enums: click for a menu.  Bools:
-// click to toggle (drawn as a button).  Integer parameters whose choices
-// depend on context get a menu from SetMenuLabels().  Option-click resets to
-// the default.
+// section 4).  Continuous parameters: drag vertically (Shift, or moving
+// sideways away from where the drag began = fine) or use the wheel;
+// double-click to type a value.  Enums: click for a menu.  Bools: click to
+// toggle (drawn as a button).  Integer parameters whose choices depend on
+// context get a menu from SetMenuLabels().  Option-click resets to the
+// default; right-click, Control-click or press and hold opens a menu with
+// Type a Value and Reset to Default.
 // The dial style draws a continuous parameter as a labeled knob (same
 // gestures); the segments style shows an enum's choices side by side.
 // Disabled fields are drawn at the inactive opacity and ignore the mouse.
@@ -165,11 +168,17 @@ class ParamField final : public iplug::igraphics::IControl {
     const iplug::IParam* p = GetParam();
     if (!p) return;
     if (on_touch_) on_touch_();
+    hold_.Cancel();
+    if ((mod.R && !mod.L) || mod.C) {
+      OpenFieldMenu();
+      return;
+    }
     if (mod.A) {
       SetValueToDefault(GetValIdxForPos(x, y));
       SetDirty(true);
       return;
     }
+    if (IsContinuous()) hold_.Begin(x, y);
     if (style_ == Style::kSegments) {
       const int n = p->NDisplayTexts();
       const iplug::igraphics::IRECT box =
@@ -206,6 +215,20 @@ class ParamField final : public iplug::igraphics::IControl {
 
   void OnPopupMenuSelection(iplug::igraphics::IPopupMenu* menu,
                             int val_idx) override {
+    if (menu == &field_menu_) {
+      switch (menu->GetChosenItemIdx()) {
+        case kTypeValue:
+          PromptUserInput(EntryRect());
+          break;
+        case kReset:
+          SetValueToDefault();
+          SetDirty(true);
+          break;
+        default:
+          break;
+      }
+      return;
+    }
     if (menu_labels_.empty()) {
       IControl::OnPopupMenuSelection(menu, val_idx);
       return;
@@ -231,11 +254,18 @@ class ParamField final : public iplug::igraphics::IControl {
   void OnMouseDrag(float x, float y, float dx, float dy,
                    const iplug::igraphics::IMouseMod& mod) override {
     if (!IsContinuous()) return;
+    hold_.Move(x, y);
     // Pixels for the full range.
     const double range_px =
         detents_ > 0 ? std::clamp(detents_ * kPixelsPerDetent, 200.0, 640.0)
                      : 200.0;
-    Nudge(-dy / (mod.S ? 10.0 * range_px : range_px));
+    const double gear = mod.S ? 0.1 : ScrubGear(x - hold_.x());
+    Nudge(-dy * gear / range_px);
+  }
+
+  void OnMouseUp(float x, float y,
+                 const iplug::igraphics::IMouseMod& mod) override {
+    if (hold_.End()) OpenFieldMenu();
   }
 
   void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& mod,
@@ -248,6 +278,21 @@ class ParamField final : public iplug::igraphics::IControl {
 
  private:
   std::function<void()> on_touch_;
+  enum FieldMenuItem { kTypeValue, kReset };
+  // Type a Value (continuous parameters) and Reset to Default.
+  void OpenFieldMenu() {
+    namespace ig = iplug::igraphics;
+    const iplug::IParam* p = GetParam();
+    if (!p || IsDisabled()) return;
+    field_menu_.Clear();
+    field_menu_.AddItem("Type a Value...", -1,
+                        IsContinuous() ? ig::IPopupMenu::Item::kNoFlags
+                                       : ig::IPopupMenu::Item::kDisabled);
+    field_menu_.AddItem("Reset to Default");
+    GetUI()->CreatePopupMenu(*this, field_menu_, EntryRect());
+  }
+  HoldGesture hold_;
+  iplug::igraphics::IPopupMenu field_menu_{""};
   iplug::igraphics::IRECT EntryRect() const {
     return style_ == Style::kDial ? mRECT.GetFromBottom(18.f)
                                   : mRECT.GetReducedFromLeft(label_width_);

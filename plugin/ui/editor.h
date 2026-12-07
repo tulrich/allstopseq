@@ -3,6 +3,7 @@
 
 #include <array>
 #include <chrono>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@ class DrawerTab;
 class EqGraph;
 class GainHandle;
 class GroupTabs;
+class HelpOverlay;
 class Overlay;
 class LevelMeter;
 class MiniLabel;
@@ -93,6 +95,8 @@ class Editor {
   void BuildSettings();
   void SetSettingsOpen(bool open);
   void LayoutSettings();
+  void BuildHelp();
+  void SetHelpMode(bool on);
   ParamField* AddBandField(BandField f, const char* label, float label_width,
                            int style);
 
@@ -188,6 +192,13 @@ class Editor {
   Overlay* settings_overlay_ = nullptr;
   std::vector<iplug::igraphics::IControl*> settings_items_;
   bool settings_open_ = false;
+  // Help mode: a click shows what a control does instead of working it.
+  TextButton* help_button_ = nullptr;
+  HelpOverlay* help_overlay_ = nullptr;
+  bool help_mode_ = false;
+  // Help for controls without a tooltip (one would pop up too often, as on
+  // the graph).
+  std::map<const iplug::igraphics::IControl*, std::string> help_texts_;
   TextButton* sc_button_ = nullptr;
   TextButton* match_button_ = nullptr;
   // The last Gain Match result shown on its button, and until when.

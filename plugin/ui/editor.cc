@@ -101,14 +101,25 @@ Editor::Editor(ig::IGraphics& graphics, EditorModel& model)
   BuildPanel();
   BuildRoutingOverlay();  // Last: the overlays cover everything.
   BuildSettings();
+  BuildHelp();  // Over everything, while on.
 #if defined(APP_API)
   drawer_open_ = std::getenv("EEQ_DRAWER_OPEN") != nullptr;  // Screenshots.
   routing_open_ = std::getenv("EEQ_ROUTING_OPEN") != nullptr;
   settings_open_ = std::getenv("EEQ_SETTINGS_OPEN") != nullptr;
+  help_mode_ = std::getenv("EEQ_HELP") != nullptr;
   if (const char* page = std::getenv("EEQ_PANEL_PAGE")) page_ = std::atoi(page);
 #endif
   Layout();
   OnBandSelected(model_.SelectedBand());
+#if defined(APP_API)
+  // Screenshots: a tap in help mode at "x,y".
+  if (const char* at = std::getenv("EEQ_HELP_AT"); at && help_mode_) {
+    float x = 0.f, y = 0.f;
+    if (std::sscanf(at, "%f,%f", &x, &y) == 2) {
+      help_overlay_->OnMouseDown(x, y, ig::IMouseMod());
+    }
+  }
+#endif
 }
 
 void Editor::BuildTop() {
@@ -312,14 +323,25 @@ void Editor::BuildFooter() {
     footer_items_.push_back(c);
     footer_widths_.push_back(width);
   };
-  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kBypass),
-                     "BYPASS", 0.f, ParamField::Style::kToggle),
+  auto field = [&](GlobalField f, const char* label, float label_width,
+                   ParamField::Style style, const char* tooltip) {
+    auto* c = new ParamField(ig::IRECT(), GlobalParamId(f), label, label_width,
+                             style);
+    c->SetTooltip(tooltip);
+    return c;
+  };
+  add(field(GlobalField::kBypass, "BYPASS", 0.f, ParamField::Style::kToggle,
+            "Bypass the whole EQ (the dynamics keep listening, so it comes "
+            "back without a jump)."),
       76.f);
-  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kDelta),
-                     "\xce\x94", 0.f, ParamField::Style::kToggle),
+  add(field(GlobalField::kDelta, "\xce\x94", 0.f, ParamField::Style::kToggle,
+            "Delta: hear only what the EQ changes (the output minus the "
+            "input)."),
       44.f);
-  add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kOutputMode),
-                     "OUTPUT", 50.f, ParamField::Style::kField),
+  add(field(GlobalField::kOutputMode, "OUTPUT", 50.f,
+            ParamField::Style::kField,
+            "Output mode: Normal, or a split, which sends what bands 1-4 pick "
+            "out and the rest to different channels (ABOUT.md 3.D)."),
       190.f);
   match_button_ = new TextButton(ig::IRECT(), "GAIN MATCH", [this] {
     if (model_.GainMatchProgress() >= 0.f) {
@@ -343,6 +365,63 @@ void Editor::BuildFooter() {
       "Settings: Lookahead, Scale, the analyzer and its tilt, and the "
       "sidechain spectrum.");
   graphics_.AttachControl(settings_button_);
+  help_button_ = new TextButton(ig::IRECT(), "?",
+                                [this] { SetHelpMode(!help_mode_); });
+  help_button_->SetTooltip(
+      "Help: tap anything to see what it does (or rest the mouse on it).");
+  graphics_.AttachControl(help_button_);
+}
+
+void Editor::BuildHelp() {
+  help_overlay_ = new HelpOverlay(
+      ig::IRECT(),
+      [this](float x, float y) {
+        // The topmost shown control under the point with something to say.
+        HelpOverlay::Help help;
+        for (int i = graphics_.NControls() - 1; i >= 0; --i) {
+          const ig::IControl* c = graphics_.GetControl(i);
+          if (!c || c == help_overlay_ || c->IsHidden() ||
+              !c->GetRECT().Contains(x, y)) {
+            continue;
+          }
+          const auto extra = help_texts_.find(c);
+          const char* tip = c->GetTooltip();
+          if (extra != help_texts_.end()) {
+            help.text = extra->second;
+          } else if (tip && *tip) {
+            help.text = tip;
+          } else {
+            continue;
+          }
+          help.target = c->GetRECT();
+          break;
+        }
+        return help;
+      },
+      [this] { SetHelpMode(false); });
+  graphics_.AttachControl(help_overlay_);
+  help_texts_[graph_] =
+      "The EQ graph: each band's node and the curve they make. Drag a node "
+      "to move its band (frequency across, gain up and down); a press within "
+      "a finger's width grabs the nearest node. Double-click a node to turn "
+      "its band on or off; scroll on it to change Q. The selected band's A "
+      "and B rings (or tabs) set how far its dynamics move it: drag one "
+      "away from the node. Option-drag and Command-drag on a node do the "
+      "same; the band strip below has every setting as a field or dial.";
+  help_texts_[ribbon_] =
+      "The bands, left to right as on the graph. Click one to select it; "
+      "click the selected one for its type and the band menu (copy, paste, "
+      "bypass). The dot turns a band on or off. Press and hold, or "
+      "right-click, for the band menu; Shift-click and Command-click "
+      "select several.";
+}
+
+void Editor::SetHelpMode(bool on) {
+  help_mode_ = on;
+  help_overlay_->Clear();
+  Place(help_overlay_, on, graphics_.GetBounds());
+  help_button_->SetOn(on);
+  graphics_.SetAllControlsDirty();
 }
 
 // The settings sheet, attached last with the routing map so it covers the
@@ -357,7 +436,10 @@ void Editor::BuildSettings() {
     return c;
   };
   add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kLookahead),
-                     "LOOKAHEAD", 96.f, ParamField::Style::kField));
+                     "LOOKAHEAD", 96.f, ParamField::Style::kField))
+      ->SetTooltip(
+          "Delays the audio so the detectors hear it early and the dynamics "
+          "act on time (the host compensates for the delay).");
   auto* scale = static_cast<ParamField*>(
       add(new ParamField(ig::IRECT(), GlobalParamId(GlobalField::kGlobalScale),
                          "SCALE", 96.f, ParamField::Style::kField)));
@@ -619,6 +701,9 @@ void Editor::Layout() {
   LayoutCards(v, true);
   LayoutPanel(v, true);
   LayoutRoutingOverlay();
+  Place(help_overlay_, help_mode_, b);
+  help_overlay_->SetExitRect(help_button_->GetRECT());
+  help_button_->SetOn(help_mode_);
   graphics_.SetAllControlsDirty();
 }
 
@@ -845,6 +930,8 @@ void Editor::LayoutFooter() {
   Place(footer_panel_, show, r);
   ig::IRECT row = r.GetPadded(-4.f).GetHPadded(-3.f);
   Place(settings_button_, show, row.ReduceFromRight(44.f));
+  row.ReduceFromRight(6.f);
+  Place(help_button_, show, row.ReduceFromRight(44.f));
   for (size_t i = 0; i < footer_items_.size(); ++i) {
     if (i > 0) row.ReduceFromLeft(8.f);
     // The row's items shrink to fit a narrow footer, keeping their order.

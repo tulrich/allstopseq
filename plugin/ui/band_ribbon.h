@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "IControl.h"
+#include "plugin/ui/hold.h"
 #include "model/response_curves.h"
 #include "model/slot_mapping.h"
 #include "plugin/ui/drawn_state.h"
@@ -134,6 +135,8 @@ class BandRibbon final : public iplug::igraphics::IControl {
       // Control-click as mod.C.
       const bool context = (mod.R && !mod.L) || mod.C;
       const bool toggle = mod.L && mod.R;
+      hold_.Cancel();
+      pending_type_menu_ = -1;
       if (context) {
         OpenContextMenu(b);
       } else if (show_power_ && PowerRect(b).Contains(x, y)) {
@@ -144,14 +147,36 @@ class BandRibbon final : public iplug::igraphics::IControl {
         }
       } else if (toggle) {
         if (b != primary) extra_[b] = !extra_[b];
-      } else if (b == primary) {
-        OpenTypeMenu(b, type);
       } else {
-        extra_.fill(false);
-        model_.SelectBand(b);
+        // The selected band's type menu opens on release, so a press and
+        // hold (the band menu) can be told from a click.
+        if (b == primary) {
+          pending_type_menu_ = b;
+          pending_type_ = type;
+        } else {
+          extra_.fill(false);
+          model_.SelectBand(b);
+        }
+        hold_.Begin(x, y);
+        hold_band_ = b;
       }
       SetDirty(false);
       return;
+    }
+  }
+
+  void OnMouseDrag(float x, float y, float, float,
+                   const iplug::igraphics::IMouseMod&) override {
+    hold_.Move(x, y);
+  }
+  void OnMouseUp(float x, float y,
+                 const iplug::igraphics::IMouseMod&) override {
+    const int pending = pending_type_menu_;
+    pending_type_menu_ = -1;
+    if (hold_.End()) {
+      OpenContextMenu(hold_band_);
+    } else if (pending >= 0 && Cell(pending).Contains(x, y)) {
+      OpenTypeMenu(pending, pending_type_);
     }
   }
 
@@ -173,6 +198,9 @@ class BandRibbon final : public iplug::igraphics::IControl {
     const int chosen = menu->GetChosenItemIdx();
     if (chosen < 0) return;
     if (menu == &context_menu_) return OnContextChoice(chosen);
+    // The type menu: the types, a separator, then the band menu's items.
+    if (chosen > menu_types_) return OnContextChoice(chosen - menu_types_ - 1);
+    if (chosen == menu_types_) return;
     const int id = BandParamId(menu_band_, BandField::kType);
     model_.SetValueGesture(id, chosen / ParamTable()[id].max);
   }
@@ -307,6 +335,9 @@ class BandRibbon final : public iplug::igraphics::IControl {
                         ? iplug::igraphics::IPopupMenu::Item::kChecked
                         : iplug::igraphics::IPopupMenu::Item::kNoFlags);
     }
+    menu_types_ = static_cast<int>(labels.size());
+    menu_.AddSeparator();
+    AddContextItems(menu_, band);
     menu_band_ = band;
     GetUI()->CreatePopupMenu(*this, menu_, Cell(band));
   }
@@ -343,6 +374,15 @@ class BandRibbon final : public iplug::igraphics::IControl {
   };
 
   void OpenContextMenu(int band) {
+    context_menu_.Clear();
+    AddContextItems(context_menu_, band);
+    menu_band_ = band;
+    GetUI()->CreatePopupMenu(*this, context_menu_, Cell(band));
+  }
+
+  // The band menu's items (in ContextItem order), for `band` or the
+  // selection it's in.
+  void AddContextItems(iplug::igraphics::IPopupMenu& menu, int band) {
     namespace ig = iplug::igraphics;
     const std::vector<int> targets = TargetsFor(band);
     const std::string where = targets.size() > 1
@@ -351,18 +391,14 @@ class BandRibbon final : public iplug::igraphics::IControl {
     const int paste_flags = actions_.can_paste && actions_.can_paste()
                                 ? ig::IPopupMenu::Item::kNoFlags
                                 : ig::IPopupMenu::Item::kDisabled;
-    context_menu_.Clear();
-    context_menu_.AddItem(("Copy Band " + std::to_string(band + 1)).c_str());
-    context_menu_.AddItem(("Paste to " + where).c_str(), -1, paste_flags);
-    context_menu_.AddItem(("Paste Shape to " + where).c_str(), -1, paste_flags);
-    context_menu_.AddItem(("Paste Dynamics to " + where).c_str(), -1,
-                          paste_flags);
-    context_menu_.AddSeparator();
-    context_menu_.AddItem(("Bypass " + where).c_str());
-    context_menu_.AddSeparator();
-    context_menu_.AddItem("Select All Bands");
-    menu_band_ = band;
-    GetUI()->CreatePopupMenu(*this, context_menu_, Cell(band));
+    menu.AddItem(("Copy Band " + std::to_string(band + 1)).c_str());
+    menu.AddItem(("Paste to " + where).c_str(), -1, paste_flags);
+    menu.AddItem(("Paste Shape to " + where).c_str(), -1, paste_flags);
+    menu.AddItem(("Paste Dynamics to " + where).c_str(), -1, paste_flags);
+    menu.AddSeparator();
+    menu.AddItem(("Bypass " + where).c_str());
+    menu.AddSeparator();
+    menu.AddItem("Select All Bands");
   }
 
   void OnContextChoice(int item) {
@@ -392,6 +428,11 @@ class BandRibbon final : public iplug::igraphics::IControl {
   }
 
   static constexpr float kPowerWidth = 22.f;
+  HoldGesture hold_;
+  int hold_band_ = -1;
+  int pending_type_menu_ = -1;  // The type menu to open on release.
+  int pending_type_ = 0;
+  int menu_types_ = 0;  // Type items at the top of the type menu.
   EditorModel& model_;
   Actions actions_;
   std::array<bool, kNumBands> extra_{};

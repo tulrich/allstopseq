@@ -618,6 +618,88 @@ class PageTabs final : public iplug::igraphics::IControl {
   DrawnState<std::tuple<int, int, std::vector<bool>>> drawn_;
 };
 
+// Help mode: covers the window, so a click or tap on anything shows what it
+// does (its tooltip) in a bubble instead of working it.  A banner at the top
+// says how to finish: tap it, or the help button.
+class HelpOverlay final : public iplug::igraphics::IControl {
+ public:
+  struct Help {
+    std::string text;
+    iplug::igraphics::IRECT target;  // What the help is about.
+  };
+
+  HelpOverlay(const iplug::igraphics::IRECT& bounds,
+              std::function<Help(float, float)> lookup,
+              std::function<void()> on_exit)
+      : IControl(bounds), lookup_(std::move(lookup)),
+        on_exit_(std::move(on_exit)) {
+    mDblAsSingleClick = true;
+  }
+  void SetExitRect(const iplug::igraphics::IRECT& r) { exit_ = r; }
+  void Clear() { help_ = {}; }
+
+  void Draw(iplug::igraphics::IGraphics& g) override {
+    namespace ig = iplug::igraphics;
+    g.FillRect(ig::IColor(40, 0, 0, 0), mRECT);
+    if (!help_.text.empty()) {
+      g.DrawRoundRect(theme::kAccent, help_.target.GetPadded(2.f), 4.f, nullptr,
+                      2.f);
+      g.FillRoundRect(ig::IColor(120, 0, 0, 0), bubble_.GetTranslated(0, 4),
+                      7.f);
+      g.FillRoundRect(theme::kPanelRaised, bubble_, 6.f);
+      g.DrawRoundRect(theme::kAccent, bubble_, 6.f);
+      g.DrawMultiLineText(theme::Text(theme::kValue, theme::kText,
+                                      ig::EAlign::Near, ig::EVAlign::Top),
+                          help_.text.c_str(), bubble_.GetPadded(-10.f));
+    }
+    const ig::IRECT banner = Banner();
+    g.FillRoundRect(theme::kAccent, banner, 6.f);
+    g.DrawText(theme::Text(theme::kValue, theme::kBackground, ig::EAlign::Center),
+               "HELP: tap anything to see what it does. Tap here to finish.",
+               banner);
+  }
+  void OnMouseDown(float x, float y,
+                   const iplug::igraphics::IMouseMod&) override {
+    if (Banner().Contains(x, y) || exit_.Contains(x, y)) {
+      if (on_exit_) on_exit_();
+      return;
+    }
+    help_ = lookup_ ? lookup_(x, y) : Help{};
+    if (help_.text.empty()) {
+      help_.text = "Nothing to explain here.";
+      help_.target = iplug::igraphics::IRECT(x - 6, y - 6, x + 6, y + 6);
+    }
+    // The bubble beside the target, kept in the window; its height from
+    // the text's length (about 5 pt per character, 16 pt lines, with a
+    // little slack for word breaks).
+    const float w = std::min(340.f, mRECT.W() - 16.f);
+    const float chars_per_line = std::max(10.f, (w - 20.f) / 5.f);
+    const float lines = std::ceil(static_cast<float>(help_.text.size()) /
+                                  chars_per_line * 1.08f);
+    const float h = std::min(mRECT.H() - 60.f, 24.f + lines * 16.f);
+    const auto& t = help_.target;
+    float l = t.R + 10.f;
+    if (l + w > mRECT.R - 8.f) l = t.L - 10.f - w;
+    l = std::clamp(l, mRECT.L + 8.f, mRECT.R - 8.f - w);
+    const float top = std::clamp(t.T, mRECT.T + 48.f, mRECT.B - 8.f - h);
+    bubble_ = iplug::igraphics::IRECT(l, top, l + w, top + h);
+    SetDirty(false);
+  }
+
+ private:
+  iplug::igraphics::IRECT Banner() const {
+    const float w = std::min(560.f, mRECT.W() - 16.f);
+    return iplug::igraphics::IRECT(mRECT.MW() - w / 2.f, mRECT.T + 6.f,
+                                   mRECT.MW() + w / 2.f, mRECT.T + 38.f);
+  }
+
+  std::function<Help(float, float)> lookup_;
+  std::function<void()> on_exit_;
+  iplug::igraphics::IRECT exit_;
+  Help help_;
+  iplug::igraphics::IRECT bubble_;
+};
+
 // A window-wide backdrop for a full-size view (the routing map): dims the
 // editor, draws the view's panel with its title, and closes the view on a
 // click outside the panel.
