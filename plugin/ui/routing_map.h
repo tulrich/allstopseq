@@ -353,6 +353,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
     const ig::IColor c = s == 2 ? sc_color : theme::kTextDim;
     const ig::IColor shown = fed ? c : c.WithOpacity(0.5f);
     if (kSources[s]) {
+      if (thumbnail_) continue;  // The thumbnail is lines and shapes only.
       g.DrawText(theme::Text(S(theme::kSmall), shown, ig::EAlign::Center),
                  kSources[s],
                  ig::IRECT(BusX(s) - S(15.f), mRECT.T, BusX(s) + S(15.f),
@@ -438,6 +439,14 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
                                     : theme::kBorder,
                     head, S(3.f));
     const float ty = head.MH();
+    if (thumbnail_) {
+      // Just the group's shape.
+      theme::FillGroupGlyph(g, gi, head.MW(), ty, std::min(S(6.f), head.H() * 0.35f),
+                            (input[gi] == 2 && !sc_connected_ ? theme::kCaution
+                                                               : theme::kText)
+                                .WithOpacity(a));
+      continue;
+    }
     theme::FillGroupGlyph(g, gi, head.L + S(8.f), ty, S(3.5f),
                           theme::kText.WithOpacity(a));
     const std::string name = "G" + std::to_string(gi + 1);

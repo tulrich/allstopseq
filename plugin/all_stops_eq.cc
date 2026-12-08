@@ -967,6 +967,7 @@ void AllStopsEq::ProcessBlock(iplug::sample** inputs, iplug::sample** outputs,
     for (int i = 0; i < num_frames; ++i) outputs[c][i] = out[c][i];
     AccumulatePeak(4 + c, outputs[c], num_frames);
   }
+  diag_->NoteSidechain(sc, num_frames);
   diag_->EndBlock(in, out, num_frames, rebuild, rebuild_ns);
 }
 #endif  // IPLUG_DSP

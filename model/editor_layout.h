@@ -94,8 +94,8 @@ inline constexpr float kRowPitch = 34.f;
 // wants one and there is room, and its fields in two columns.
 inline constexpr float kGroupTabsHeight = 56.f;
 inline constexpr float kPageTabsHeight = 30.f;
-inline constexpr float kThumbnailScale = 0.75f;  // The map's labels and heads.
-inline constexpr float kThumbnailMaxRow = 36.f;  // A tall panel's thumbnail.
+inline constexpr float kThumbnailScale = 0.55f;  // The map's heads and lines.
+inline constexpr float kThumbnailMaxRow = 24.f;  // A tall panel's thumbnail.
 
 enum class ScopeWant {
   kNone,

@@ -150,9 +150,9 @@ PanelLayout ComputePanelLayout(const Rect& panel, int rows, ScopeWant scope,
   const Rect inner = {panel.l + kPad, panel.t + kPad, panel.r - kPad,
                       panel.b - kPad};
   float y = inner.t;
-  // The thumbnail takes about a quarter of the panel, unless the page's
+  // The thumbnail takes about a sixth of the panel, unless the page's
   // rows wouldn't fit under it.
-  P.map_row = std::clamp((inner.h() * 0.24f - MapHeight(0.f, kThumbnailScale)) /
+  P.map_row = std::clamp((inner.h() * 0.16f - MapHeight(0.f, kThumbnailScale)) /
                              kNumMapGroups,
                          kMapMinRow * kThumbnailScale, kThumbnailMaxRow);
   const float below = kGap + kGroupTabsHeight + kGap +

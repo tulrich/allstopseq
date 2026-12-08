@@ -261,6 +261,7 @@ void AudioDiagnostics::Run() {
         for (int ch = 0; ch < 2; ++ch) {
           sum.in_peak[ch] = std::max(sum.in_peak[ch], r.in_peak[ch]);
           sum.out_peak[ch] = std::max(sum.out_peak[ch], r.out_peak[ch]);
+          sum.sc_peak[ch] = std::max(sum.sc_peak[ch], r.sc_peak[ch]);
         }
         sum.layout = r.layout;
       }
@@ -269,12 +270,14 @@ void AudioDiagnostics::Run() {
         std::snprintf(
             buf, sizeof(buf),
             "%.0fHz blocks %d n %d-%d load avg %.1f%% max %.1f%% gap max "
-            "%.1fms (%.1fx) rebuilds %d in %.1f %.1f out %.1f %.1f dBFS",
+            "%.1fms (%.1fx) rebuilds %d in %.1f %.1f sc %.1f %.1f out %.1f "
+            "%.1f dBFS",
             sum.sample_rate, sum.blocks, sum.min_frames, sum.max_frames,
             100.0 * sum.load_sum / std::max(audio_s, 1e-9),
             100.0 * sum.max_load, sum.max_gap_ms, sum.max_gap_ratio,
             sum.rebuilds, Dbfs(sum.in_peak[0]), Dbfs(sum.in_peak[1]),
-            Dbfs(sum.out_peak[0]), Dbfs(sum.out_peak[1]));
+            Dbfs(sum.sc_peak[0]), Dbfs(sum.sc_peak[1]), Dbfs(sum.out_peak[0]),
+            Dbfs(sum.out_peak[1]));
         Write(Stamp(sum.start_ns) + " #" + std::to_string(instance_) + " " +
               buf + " " + LayoutText(sum.layout));
         summed = 0;

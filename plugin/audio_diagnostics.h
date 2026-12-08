@@ -41,6 +41,16 @@ class AudioDiagnostics {
   // Audio thread: something unusual in this block (a host block larger than
   // prepared, a block before OnReset), counted in the next record.
   void CountOversizedBlock() { ++window_.oversized; }
+  // Audio thread, before EndBlock: the sidechain as the engine gets it
+  // (silent when the host passes the main input on it, see ProcessBlock).
+  void NoteSidechain(const float* const sc[2], int num_frames) {
+    for (int c = 0; c < 2; ++c) {
+      for (int i = 0; i < num_frames; ++i) {
+        const float a = sc[c][i] < 0.f ? -sc[c][i] : sc[c][i];
+        if (a > window_.sc_peak[c]) window_.sc_peak[c] = a;
+      }
+    }
+  }
   void CountUnpreparedBlock() { ++window_.unprepared; }
   // Audio thread: the host's channel connections (bits 0-3 main and
   // sidechain in, 4-5 out), logged when they change.
@@ -72,6 +82,7 @@ class AudioDiagnostics {
     int rebuilds = 0;
     double max_rebuild_ms = 0.0;
     float in_peak[2] = {0.f, 0.f}, out_peak[2] = {0.f, 0.f};  // L, R.
+    float sc_peak[2] = {0.f, 0.f};
     // Steps between the last sample of a block and the first of the next
     // that are much larger than any step inside the block: the mark of a
     // dropout or a discontinuity at a block boundary.
