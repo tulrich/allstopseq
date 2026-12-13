@@ -22,6 +22,8 @@ void DynamicsGroup::Reset() {
   sig_a_.fill(kFloorPower);
   sig_b_.fill(kFloorPower);
   control_.fill(0.0);
+  voicing_ = 0.0;
+  voicing_hold_ = 0;
   filtered_.fill(0.0);
   hold_.fill(0);
   engaged_.fill(false);
@@ -159,7 +161,19 @@ void DynamicsGroup::Process(double in0, double in1) {
 
   // Pitch and Vowel track; Level and Spectrum use the gain computer.
   const bool tracking = !UsesGainComputer(p_.detect);
-  if (tracking) tracker_.Push(0.5 * (filtered_[0] + filtered_[1]));
+  if (tracking) {
+    tracker_.Push(0.5 * (filtered_[0] + filtered_[1]));
+    // Voicing: Attack toward voiced, then Hold and Release toward not.
+    const double target = tracker_.voiced() ? 1.0 : 0.0;
+    if (target > voicing_) {
+      voicing_ += coeff_attack_ * (target - voicing_);
+      voicing_hold_ = hold_samples_;
+    } else if (voicing_hold_ > 0) {
+      --voicing_hold_;
+    } else {
+      voicing_ += coeff_release_ * (target - voicing_);
+    }
+  }
   if (spectral()) spectrum_.Process(0.5 * (filtered_[0] + filtered_[1]));
 
   // Linked channels usually carry identical state: compute it once.

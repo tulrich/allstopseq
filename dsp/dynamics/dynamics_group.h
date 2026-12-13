@@ -23,7 +23,8 @@ namespace eeq {
 // smoothed per sample, for the other targets.  Attack applies while the
 // level rises and Release while it falls, in either Mode.
 // With Detect = Vowel or Pitch, the conditioned input (mono) feeds a Tracker
-// instead and D follows its estimate through the attack/release smoothing.
+// instead and D follows its estimate through the attack/release smoothing;
+// Gain targets follow its voicing (voicing()) instead.
 // With Detect = Spectrum, it also feeds a SpectralEnvelope, which each
 // subscribing band reads at its own frequency (SpectralOver,
 // SpectralPeakOffset), smoothed per band by a Follower.
@@ -68,6 +69,10 @@ class DynamicsGroup {
   };
 
   double control(int ch) const { return control_[ch]; }
+  // Vowel and Pitch: whether the input is voiced (1) or not (unvoiced, or
+  // silent: 0), smoothed with Attack, Hold and Release.  Gain targets of a
+  // tracking group follow it (D24).
+  double voicing() const { return voicing_; }
   // Soft-knee dB past the threshold, latest sample.
   double over(int ch) const { return over_[ch]; }
   // The over per channel through the control block since the last call:
@@ -164,6 +169,8 @@ class DynamicsGroup {
   std::array<int, kNumChannels> hold_{};
   std::array<bool, kNumChannels> engaged_{};
   Tracker tracker_;
+  double voicing_ = 0.0;
+  int voicing_hold_ = 0;
   SpectralEnvelope spectrum_;
   Meter meter_{1e9, -1e9, 0.0, false};
 };

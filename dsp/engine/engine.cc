@@ -163,6 +163,10 @@ void Engine::ControlUpdate(bool snap_now) {
         for (int ch = 0; ch < kNumChannels; ++ch) {
           dyn[ch] = g.Follow(t[ch], f[ch], snap_now);
         }
+      } else if (gain) {
+        // A Vowel or Pitch group: Gain follows whether the input is voiced
+        // (D24), the other targets the tracked value.
+        dyn = {g.voicing(), g.voicing()};
       } else {
         dyn = {g.control(0), g.control(1)};
         if (ms_chan || mono) dyn[0] = dyn[1] = 0.5 * (dyn[0] + dyn[1]);

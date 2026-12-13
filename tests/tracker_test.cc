@@ -224,4 +224,43 @@ TEST_CASE("Harmonic EQ preset puts band n on harmonic n", "[tracker]") {
   }
 }
 
+TEST_CASE("A tracking group's Gain targets follow voicing", "[tracker]") {
+  // A Gain band on a Vowel group applies its range while the input is
+  // voiced (a sung vowel) and not while it's unvoiced (noise, like an "s")
+  // or silent (D24).
+  const double fs = 48000.0;
+  EngineParams p;
+  p.groups[0].detect = DetectMode::kVowel;
+  p.groups[0].attack_ms = 5.0;
+  p.groups[0].release_ms = 20.0;
+  BandParams& bp = p.bands[0];
+  bp.type = BandType::kGain;
+  bp.y = 0.0;
+  bp.dyn_group = 0;
+  bp.dyn_target = DynTarget::kGain;
+  bp.dyn_range = -6.0;
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(fs);
+  auto run = [&](const std::vector<float>& x) {
+    Stereo out(x.size());
+    const float* in[2] = {x.data(), x.data()};
+    float* o[2] = {out.l.data(), out.r.data()};
+    e->Process(in, nullptr, o, static_cast<int>(x.size()));
+    return e->band_control(0, 0);
+  };
+  const std::vector<double> vowel = SungVowel(2.0, 150.0, 0.5, fs);
+  const double voiced = run(std::vector<float>(vowel.begin(), vowel.end()));
+  CAPTURE(voiced);
+  REQUIRE(voiced > 0.9);
+  const Stereo hiss = Noise(static_cast<size_t>(0.5 * fs), 0.1, 7);
+  const double unvoiced = run(hiss.l);
+  CAPTURE(unvoiced);
+  REQUIRE(unvoiced < 0.1);
+  run(std::vector<float>(vowel.begin(), vowel.end()));
+  const double silent = run(std::vector<float>(static_cast<size_t>(0.5 * fs)));
+  CAPTURE(silent);
+  REQUIRE(silent < 0.1);
+}
+
 }  // namespace eeq::test
