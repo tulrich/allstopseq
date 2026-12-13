@@ -156,7 +156,13 @@ void ApplyEngineParamsJson(const json& j, EngineParams& p) {
         Read(g, "ratio", gp.ratio);
       }
       Read(g, "kneeDb", gp.knee_db);
-      Read(g, "spanDb", gp.span_db);
+      // An older file's Span, where it gives no Ratio (they're one control
+      // now, D22).
+      if (!g.contains("ratio") && g.contains("spanDb")) {
+        double span_db = 20.0;
+        Read(g, "spanDb", span_db);
+        gp.ratio = RatioForSpan(span_db);
+      }
       Read(g, "hysteresisDb", gp.hysteresis_db);
       Read(g, "attackMs", gp.attack_ms);
       Read(g, "holdMs", gp.hold_ms);
@@ -273,7 +279,6 @@ json EngineParamsToJson(const EngineParams& p) {
       Write(j, "ratio", gp.ratio, d.ratio);
     }
     Write(j, "kneeDb", gp.knee_db, d.knee_db);
-    Write(j, "spanDb", gp.span_db, d.span_db);
     Write(j, "hysteresisDb", gp.hysteresis_db, d.hysteresis_db);
     Write(j, "attackMs", gp.attack_ms, d.attack_ms);
     Write(j, "holdMs", gp.hold_ms, d.hold_ms);

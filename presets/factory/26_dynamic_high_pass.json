@@ -13,7 +13,7 @@
         "mode": "Below",
         "attackMs": 60,
         "releaseMs": 5,
-        "spanDb": 6
+        "ratio": 11
       }
     ],
     "bands": [

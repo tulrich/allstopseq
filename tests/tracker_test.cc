@@ -154,7 +154,9 @@ TEST_CASE("Vocal Vowel Carve preset follows a sung vowel on the sidechain",
   e->Process(in, side, o, static_cast<int>(vocal.size()));
   // Group 1 tracks the vowel (D = morph / 4), group 2 the vocal level.
   REQUIRE(std::abs(e->group(0).control(0) * kVowelMorphMax - 3.0) < 0.35);
-  REQUIRE(e->group(1).control(0) > 0.9);
+  // Group 2 as band 5's Dyn B (Gain) applies it.
+  CAPTURE(e->band_control(4, 1));
+  REQUIRE(e->band_control(4, 1) > 0.5);
 }
 
 TEST_CASE("Talk Box preset follows a sung vowel and opens while singing",
@@ -177,7 +179,8 @@ TEST_CASE("Talk Box preset follows a sung vowel and opens while singing",
   float* o[2] = {out.l.data(), out.r.data()};
   e->Process(in, side, o, static_cast<int>(vocal.size()));
   REQUIRE(std::abs(e->group(0).control(0) * kVowelMorphMax - 1.0) < 0.35);
-  REQUIRE(e->group(1).control(0) > 0.9);
+  CAPTURE(e->band_control(4, 1));
+  REQUIRE(e->band_control(4, 1) > 0.5);
   // Once the singer stops, the level group closes and the vowel holds.
   const double held = e->group(0).control(0);
   std::vector<float> silence(static_cast<size_t>(0.5 * fs), 0.f);
@@ -187,7 +190,7 @@ TEST_CASE("Talk Box preset follows a sung vowel and opens while singing",
   const float* tside[2] = {silence.data(), silence.data()};
   float* to[2] = {tail.l.data(), tail.r.data()};
   e->Process(tin, tside, to, static_cast<int>(silence.size()));
-  REQUIRE(e->group(1).control(0) < 0.05);
+  REQUIRE(e->band_control(4, 1) < 0.05);
   REQUIRE(std::abs(e->group(0).control(0) - held) < 1e-9);
 }
 

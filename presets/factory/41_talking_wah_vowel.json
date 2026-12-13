@@ -13,7 +13,7 @@
         "kneeDb": 0,
         "attackMs": 5,
         "releaseMs": 150,
-        "spanDb": 20
+        "ratio": 4
       }
     ],
     "bands": [

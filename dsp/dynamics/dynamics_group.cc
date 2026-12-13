@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "dsp/common/math.h"
 
@@ -91,7 +92,10 @@ void DynamicsGroup::SetParams(const GroupParams& p) {
   hold_blocks_ = hold_samples_ / kControlBlock;
   spectrum_.SetBallistics(p_.attack_ms, p_.release_ms);
   teff_ = (1.0 - p_.alpha) * p_.threshold_db + p_.alpha * p_.rise_db;
-  inv_span_ = p_.span_db > 0.0 ? 1.0 / p_.span_db : 0.0;
+  // 1 / Span; infinite at an infinite ratio (the full range at once).
+  inv_span_ = p_.ratio >= kRatioInfinity
+                  ? std::numeric_limits<double>::infinity()
+                  : std::max(p_.ratio - 1.0, 0.0) / kSpanPerRatio;
   if (fresh_) ResetOver();
   tracker_.set_mode(p_.detect);
   DesignScFilter(!initialized_);

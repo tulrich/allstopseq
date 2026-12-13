@@ -540,18 +540,19 @@ void Editor::BuildPanel() {
   routing_button_->SetTooltip("Open the routing map.");
   graphics_.AttachControl(routing_button_);
   page_tabs_ = new PageTabs(
-      ig::IRECT(), {"DETECTOR", "TRIGGER", "SOURCE"}, page_,
+      ig::IRECT(), {"SOURCE", "TRIGGER", "DETECTOR"}, page_,
       [this](int page) { SelectPage(page); },
       [this](int page) {
         // The tracking modes don't use the trigger.
-        return page != 1 ||
+        return page != kPageTrigger ||
                UsesGainComputer(static_cast<DetectMode>(Int(model_.Values()[
                    GroupParamId(selected_group_, GroupField::kDetect)])));
       });
   page_tabs_->SetTooltip(
-      "The group's settings: Detector (the scope and ballistics), Trigger "
-      "(threshold, ratio and the rest of the gain computer; not used by the "
-      "Vowel and Pitch modes) and Source (what the detector listens to).");
+      "The group's settings, in signal order: Source (what the detector "
+      "listens to), Trigger (threshold, ratio and the rest of the gain "
+      "computer; not used by the Vowel and Pitch modes) and Detector (the "
+      "scope and ballistics).");
   graphics_.AttachControl(page_tabs_);
   auto add = [&](int page, GroupField f, const char* label,
                  const char* tooltip, int style = kField) {
@@ -562,45 +563,46 @@ void Editor::BuildPanel() {
     page_fields_[page].push_back(static_cast<int>(group_fields_.size()));
     group_fields_.push_back({f, c});
   };
-  add(0, GroupField::kAttack, "Attack",
+  add(kPageDetector, GroupField::kAttack, "Attack",
       "How fast the group responds as the level rises (Vowel/Pitch: toward "
       "a higher tracked value). A compressor's attack, a gate's opening.");
-  add(0, GroupField::kHold, "Hold",
+  add(kPageDetector, GroupField::kHold, "Hold",
       "How long the group holds before releasing once the level drops.");
-  add(0, GroupField::kRelease, "Release",
+  add(kPageDetector, GroupField::kRelease, "Release",
       "How fast the group responds as the level falls (Vowel/Pitch: toward a "
       "lower tracked value). A compressor's release, a gate's closing.");
-  add(0, GroupField::kLink, "Link",
+  add(kPageDetector, GroupField::kLink, "Link",
       "Stereo link: 100% detects L and R together, 0% separately.");
-  add(1, GroupField::kThreshold, "Threshold",
+  add(kPageTrigger, GroupField::kThreshold, "Threshold",
       "Level (dBFS) the detector must cross at Alpha 0. Greyed at Alpha 1.");
-  add(1, GroupField::kRise, "Rise",
+  add(kPageTrigger, GroupField::kRise, "Rise",
       "dB above the recent average a transient must jump at Alpha 1. Greyed "
       "at Alpha 0.");
-  add(1, GroupField::kRatio, "Ratio",
-      "Gain targets: dB in per dB of change, like a compressor (Mode Above, "
-      "a cut) or an expander/gate (Mode Below, a cut). The band's Dyn Range "
-      "is the most it changes. Infinity: a limiter or gate.");
-  add(1, GroupField::kKnee, "Knee",
+  add(kPageTrigger, GroupField::kRatio, "Ratio",
+      "Ratio (Gain targets): dB in per dB of change, like a compressor "
+      "(Mode Above, a cut) or an expander/gate (Mode Below, a cut); the "
+      "band's MAX is the most it changes. Infinity: a limiter or gate. "
+      "Span (Freq, Morph and Shape targets): how far (dB) past the "
+      "threshold they reach their full AMOUNT. One control sets both: Span "
+      "= 60 dB / (Ratio - 1), so 4:1 is 20 dB. It shows the one the "
+      "group's bands use (both, the Span rounded, if they use both).");
+  add(kPageTrigger, GroupField::kKnee, "Knee",
       "Soft knee: the width (dB) of the bend around the threshold; 0 = "
       "hard knee.");
-  add(1, GroupField::kSpan, "Span",
-      "Freq, Morph and Shape targets: how far (dB) past the threshold the "
-      "band reaches its full Dyn Range.");
-  add(1, GroupField::kHysteresis, "Hyst",
+  add(kPageTrigger, GroupField::kHysteresis, "Hyst",
       "Hysteresis: once the trigger fires, how far (dB) it must fall back "
       "past the threshold to release. Keeps a gate from chattering on "
       "audio near the threshold.");
-  add(1, GroupField::kMode, "Mode",
+  add(kPageTrigger, GroupField::kMode, "Mode",
       "Above: fire when the trigger is above the threshold. Below: fire when "
       "it is below (e.g. lift lows when the mix gets quiet).");
-  add(1, GroupField::kAlpha, "Alpha",
+  add(kPageTrigger, GroupField::kAlpha, "Alpha",
       "0 = level detection (compressor-like). 1 = transient detection: how "
       "far the fast level jumps above the RMS average, the same for soft and "
       "hard hits. In between blends the two.");
-  add(1, GroupField::kRmsWindow, "RMS Win",
+  add(kPageTrigger, GroupField::kRmsWindow, "RMS Win",
       "Time constant of the slow average used by transient detection.");
-  add(2, GroupField::kDetect, "Detect",
+  add(kPageSource, GroupField::kDetect, "Detect",
       "Level: D follows the trigger (compressor-like). Vowel: D follows the "
       "sung vowel of the detector input (D = Morph / 4; a Vowel band at OO "
       "with Dyn Target Morph and Dyn Range +4 follows it). Pitch: D follows "
@@ -613,10 +615,10 @@ void Editor::BuildPanel() {
       "level at its own frequency, so each band ducks or opens by what's "
       "in its own region (Dyn Target Freq: follows the loudest point "
       "within Dyn Range).");
-  add(2, GroupField::kScFilter, "SC Filter",
+  add(kPageSource, GroupField::kScFilter, "SC Filter",
       "Optional filter on the detector input.");
-  add(2, GroupField::kScHz, "SC Hz", "Sidechain filter frequency.");
-  add(2, GroupField::kScListen, "SC LISTEN",
+  add(kPageSource, GroupField::kScHz, "SC Hz", "Sidechain filter frequency.");
+  add(kPageSource, GroupField::kScListen, "SC LISTEN",
       "Listen to the filtered detector input.", kToggle);
 }
 
@@ -951,7 +953,7 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
   const int g = selected_group_;
   const bool level = UsesGainComputer(
       static_cast<DetectMode>(Int(v[GroupParamId(g, GroupField::kDetect)])));
-  if (page_ == 1 && !level) page_ = 0;  // No trigger to show.
+  if (page_ == kPageTrigger && !level) page_ = kPageDetector;  // No trigger.
   const bool warn = SidechainMissing(v, g);
   char key[96];
   std::snprintf(key, sizeof(key), "%d %.0f %.0f %.0f %.0f %d %d", L.show_panel,
@@ -971,15 +973,16 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
     return;
   }
 
-  // Detector: the scope with the ballistics under it.  Trigger: its
-  // fields, and the scope too when there's room.  Source: the fields and
-  // the sidechain meter.
-  static constexpr ScopeWant kScope[] = {ScopeWant::kFirst, ScopeWant::kIfRoom,
-                                         ScopeWant::kNone};
+  // Every page: its fields, then the scope under them when there's room
+  // (Source also has the sidechain meter beside its fields).  The
+  // Detector page is mostly the scope.
+  static constexpr ScopeWant kScope[] = {ScopeWant::kIfRoom, ScopeWant::kIfRoom,
+                                         ScopeWant::kFirst};
   const std::vector<int>& fields = page_fields_[page_];
   const int rows = static_cast<int>(fields.size() + 1) / 2;
   const PanelLayout P =
-      ComputePanelLayout(L.panel, rows, kScope[page_], warn, page_ == 2);
+      ComputePanelLayout(L.panel, rows, kScope[page_], warn,
+                         page_ == kPageSource);
 
   routing_->SetScale(kThumbnailScale);
   Place(routing_, P.map_thumbnail, ToIRECT(P.map));
@@ -1226,7 +1229,6 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
       case GroupField::kHold:
       case GroupField::kRatio:
       case GroupField::kKnee:
-      case GroupField::kSpan:
       case GroupField::kHysteresis:
       case GroupField::kMode:
       case GroupField::kAlpha:
@@ -1241,6 +1243,13 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
     }
     if (f.control->IsDisabled() == enabled) f.control->SetDisabled(!enabled);
     f.control->SetDetents(LevelDetentCount(v, GroupParamId(g, f.field)));
+    if (f.field == GroupField::kRatio) {
+      // One control for the Ratio and the Span it gives (D22), labeled for
+      // what the group's bands use.
+      const RatioUse use = GroupRatioUse(v, g);
+      f.control->SetLabel(use.shows_span() ? "Span" : "Ratio");
+      f.control->SetReversed(use.shows_span());
+    }
   }
 
   warning_->SetStr(SidechainMissing(v, g)

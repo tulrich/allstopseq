@@ -153,7 +153,6 @@ group1.link
 group1.sc_listen
 group1.hysteresis_db
 group1.ratio
-group1.span_db
 group2.attack_ms
 group2.hold_ms
 group2.release_ms
@@ -171,7 +170,6 @@ group2.link
 group2.sc_listen
 group2.hysteresis_db
 group2.ratio
-group2.span_db
 group3.attack_ms
 group3.hold_ms
 group3.release_ms
@@ -189,7 +187,6 @@ group3.link
 group3.sc_listen
 group3.hysteresis_db
 group3.ratio
-group3.span_db
 group4.attack_ms
 group4.hold_ms
 group4.release_ms
@@ -207,7 +204,6 @@ group4.link
 group4.sc_listen
 group4.hysteresis_db
 group4.ratio
-group4.span_db
 global.output_mode
 global.global_scale
 global.delta

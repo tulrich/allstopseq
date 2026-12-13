@@ -478,16 +478,18 @@ void AllStopsEq::InitParams() {
         break;
       case ParamKind::kContinuous:
         if (s.unit == kRatioUnit) {
-          // "4.0:1", and the infinity sign at the top.
+          // "4.0:1", and the infinity sign at the top; or the Span it gives
+          // ("20.0 dB") for a group whose bands sweep (D22).
           param->InitDouble(
               s.name.c_str(), s.default_value, s.min, s.max, s.step, "",
               flags, s.group.c_str(), iplug::IParam::ShapeExp(),
               iplug::IParam::kUnitCustom,
-              [](double value, WDL_String& text) {
-                text.Set(FormatRatio(value).c_str());
+              [this, id](double value, WDL_String& text) {
+                text.Set(FormatParamValue(CurrentValues(), id, value).c_str());
               });
-          param->SetParseFunc([](const char* text, double& value) {
-            const std::optional<double> v = ParseRatio(text);
+          param->SetParseFunc([this, id](const char* text, double& value) {
+            const std::optional<double> v =
+                ParseSlotText(CurrentValues(), id, text);
             if (v) value = *v;
             return v.has_value();
           });

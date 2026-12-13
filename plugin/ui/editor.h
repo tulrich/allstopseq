@@ -213,9 +213,10 @@ class Editor {
   iplug::igraphics::ITextControl* warning_ = nullptr;
   DetectorScope* scope_ = nullptr;
   TextButton* routing_button_ = nullptr;  // In place of a short thumbnail.
-  // The selected group's pages: Detector, Trigger, Source.
+  // The selected group's pages, in signal order.
+  static constexpr int kPageSource = 0, kPageTrigger = 1, kPageDetector = 2;
   PageTabs* page_tabs_ = nullptr;
-  int page_ = 0;
+  int page_ = kPageDetector;
   std::array<std::vector<int>, 3> page_fields_;  // Indices into group_fields_.
   struct GroupFieldControl {
     GroupField field;

@@ -190,7 +190,7 @@ TEST_CASE("Attack, hold and release timing", "[dynamics]") {
   GroupParams p;
   p.threshold_db = -20.0;
   p.knee_db = 0.0;
-  p.span_db = 1.0;  // D is 1 once the tone is 1 dB over.
+  p.ratio = 61.0;  // Span 1 dB: D is 1 once the tone is 1 dB over.
   p.attack_ms = 10.0;
   p.hold_ms = 20.0;
   p.release_ms = 100.0;
@@ -299,7 +299,7 @@ TEST_CASE("Vowel morph target sweeps the formants", "[dynamics]") {
   p.bands[0].dyn_range = 4.0;
   p.groups[0].input = DetectorInput::kExternalSc;
   p.groups[0].threshold_db = -20.0;
-  p.groups[0].span_db = 6.0;  // Full sweep 6 dB over; the tone is 11 dB over.
+  p.groups[0].ratio = 11.0;  // Span 6 dB: full sweep 6 dB over; the tone is 11 dB over.
   p.groups[0].attack_ms = 1.0;
   e->SetParams(p);
   e->Prepare(kFs);
@@ -410,8 +410,10 @@ TEST_CASE("Multiband Bus Compressor compresses each region on its own",
   e->SetParams(p);
   e->Prepare(kFs);
   Run(*e, mix);
-  REQUIRE(e->group(0).control(0) > 0.9);
-  REQUIRE(e->group(2).control(0) < 0.01);
+  // As applied: band 2 follows G1 and band 7 G3 (Gain targets).
+  CAPTURE(e->band_control(1, 0), e->band_control(6, 0));
+  REQUIRE(e->band_control(1, 0) > 0.5);
+  REQUIRE(e->band_control(6, 0) < 0.01);
 }
 
 }  // namespace eeq::test

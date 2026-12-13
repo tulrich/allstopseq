@@ -175,16 +175,8 @@ PanelLayout ComputePanelLayout(const Rect& panel, int rows, ScopeWant scope,
   P.pages = Box(inner.l, y, inner.w(), kPageTabsHeight);
   y += kPageTabsHeight + 6.f;
 
-  // The page: the scope above the fields when it wants one and fits.
-  const float fields_h = rows * kRowPitch;
-  const float spare = inner.b - y - fields_h;
-  const float min_scope = scope == ScopeWant::kFirst ? kScopeHeight : 64.f;
-  if (scope != ScopeWant::kNone && spare - 6.f >= min_scope) {
-    P.show_scope = true;
-    const float h = std::min(spare - 6.f, kMaxScopeHeight);
-    P.scope = Box(inner.l, y, inner.w(), h);
-    y += h + 6.f;
-  }
+  // The page: the fields right under the tabs (so they stay put from page
+  // to page), then the scope below them when it wants one and fits.
   const int fit = std::clamp(
       static_cast<int>((inner.b - y + (kRowPitch - kRowHeight)) / kRowPitch), 0,
       rows);
@@ -201,6 +193,13 @@ PanelLayout ComputePanelLayout(const Rect& panel, int rows, ScopeWant scope,
       P.cells.push_back(Box(inner.l + col * (col_w + kPad), y + row * kRowPitch,
                             col_w, kRowHeight));
     }
+  }
+  y += fit * kRowPitch - (kRowPitch - kRowHeight) + 6.f;
+  const float spare = inner.b - y;
+  const float min_scope = scope == ScopeWant::kFirst ? kScopeHeight : 64.f;
+  if (scope != ScopeWant::kNone && spare >= min_scope) {
+    P.show_scope = true;
+    P.scope = Box(inner.l, y, inner.w(), std::min(spare, kMaxScopeHeight));
   }
   return P;
 }

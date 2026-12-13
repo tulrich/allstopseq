@@ -57,6 +57,10 @@ class ParamField final : public iplug::igraphics::IControl {
   // one detent per wheel notch and a few pixels per detent when dragged
   // (0: the default speeds).
   void SetDetents(int count) { detents_ = count; }
+  // Drags and scrolls move the value the other way (up lowers it), for a
+  // field that shows something decreasing with its parameter, such as a
+  // Ratio shown as a Span.
+  void SetReversed(bool reversed) { reversed_ = reversed; }
   // Called when the user starts working the control (click, double-click,
   // scroll), before the value changes.
   void SetOnTouch(std::function<void()> f) { on_touch_ = std::move(f); }
@@ -260,7 +264,7 @@ class ParamField final : public iplug::igraphics::IControl {
         detents_ > 0 ? std::clamp(detents_ * kPixelsPerDetent, 200.0, 640.0)
                      : 200.0;
     const double gear = mod.S ? 0.1 : ScrubGear(x - hold_.x());
-    Nudge(-dy * gear / range_px);
+    Nudge((reversed_ ? dy : -dy) * gear / range_px);
   }
 
   void OnMouseUp(float x, float y,
@@ -273,7 +277,7 @@ class ParamField final : public iplug::igraphics::IControl {
     if (!IsContinuous()) return;
     if (on_touch_) on_touch_();
     const double step = detents_ > 0 ? 1.0 / detents_ : mod.S ? 0.001 : 0.01;
-    Nudge(d * step);
+    Nudge((reversed_ ? -d : d) * step);
   }
 
  private:
@@ -397,6 +401,7 @@ class ParamField final : public iplug::igraphics::IControl {
   static constexpr float kMaxDialRadius = 17.f;
 
   int detents_ = 0;
+  bool reversed_ = false;
   double nudge_raw_ = 0.0;   // Unsnapped value of the last nudge,
   double nudged_to_ = -1.0;  // and the parameter value it produced.
 };

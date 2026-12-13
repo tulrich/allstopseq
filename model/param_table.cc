@@ -186,8 +186,6 @@ std::vector<ParamSpec> MakeTable() {
     at(GroupField::kRatio) =
         Continuous(k + "ratio", n + "Ratio", g, 1.0, kRatioInfinity, 4.0,
                    kRatioUnit, true, kRatioDetent);
-    at(GroupField::kSpan) = Continuous(k + "span_db", n + "Span", g, 1.0, 60.0,
-                                       20.0, "dB", false, kLevelDetentDb);
     at(GroupField::kHysteresis) =
         Continuous(k + "hysteresis_db", n + "Hysteresis", g, 0.0, 30.0, 0.0,
                    "dB", false, kLevelDetentDb);
@@ -359,7 +357,6 @@ EngineParams BuildEngineParams(const ParamValues& v, bool mono_output) {
     gp.rise_db = at(GroupField::kRise);
     gp.ratio = at(GroupField::kRatio);
     gp.knee_db = at(GroupField::kKnee);
-    gp.span_db = at(GroupField::kSpan);
     gp.hysteresis_db = at(GroupField::kHysteresis);
     gp.mode = static_cast<TriggerMode>(Int(at(GroupField::kMode)));
     gp.attack_ms = at(GroupField::kAttack);
@@ -427,7 +424,6 @@ ParamValues ValuesFromEngineParams(const EngineParams& p) {
     set(GroupField::kRise, gp.rise_db);
     set(GroupField::kRatio, gp.ratio);
     set(GroupField::kKnee, gp.knee_db);
-    set(GroupField::kSpan, gp.span_db);
     set(GroupField::kHysteresis, gp.hysteresis_db);
     set(GroupField::kMode, static_cast<int>(gp.mode));
     set(GroupField::kAttack, gp.attack_ms);
@@ -478,6 +474,13 @@ double SnapParamValue(const ParamValues& values, int id, double value) {
   const ParamSpec& s = ParamTable()[id];
   if (s.kind == ParamKind::kContinuous) {
     if (s.step <= 0.0) return value;
+    // A Ratio shown as a Span snaps in the Span's level steps.
+    if (s.unit == kRatioUnit && GroupRatioUse(values, RatioGroup(id)).shows_span()) {
+      const double span = SpanForRatio(value);
+      if (!std::isfinite(span)) return s.min;
+      return std::clamp(RatioForSpan(SnapTo(span, kLevelDetentDb)), s.min,
+                        s.max);
+    }
     double detent = s.step;
     if ((s.unit == "ms" && value >= kFineTimeLimitMs) ||
         (s.unit == kRatioUnit && value >= kFineRatioLimit)) {
@@ -515,7 +518,15 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
     case ParamKind::kBool:
       return s.enum_labels[std::clamp(Int(value), 0, static_cast<int>(s.max))];
     case ParamKind::kContinuous:
-      if (s.unit == kRatioUnit) return FormatRatio(value);
+      if (s.unit == kRatioUnit) {
+        const RatioUse use = GroupRatioUse(values, RatioGroup(id));
+        if (use.shows_span()) return FormatSpan(SpanForRatio(value), 1);
+        if (use.span) {
+          return FormatRatio(value) + " \xc2\xb7 " +
+                 FormatSpan(SpanForRatio(value), 0);
+        }
+        return FormatRatio(value);
+      }
       if (s.unit.empty()) {
         std::snprintf(buf, sizeof(buf), "%.2f", value);
       } else {
@@ -539,6 +550,13 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
   return FormatSlotValue(*m, SlotToPhysical(*m, value));
 }
 
+std::string FormatSpan(double span_db, int decimals) {
+  if (!std::isfinite(span_db)) return "\xe2\x88\x9e dB";
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), "%.*f dB", decimals, span_db);
+  return buf;
+}
+
 std::string FormatRatio(double ratio) {
   if (ratio >= kRatioInfinity) return "\xe2\x88\x9e:1";
   char buf[32];
@@ -558,9 +576,53 @@ std::optional<double> ParseRatio(const std::string& text) {
   return std::clamp(v, 1.0, kRatioInfinity);
 }
 
+RatioUse GroupRatioUse(const ParamValues& values, int group) {
+  RatioUse use;
+  const auto detect = static_cast<DetectMode>(
+      Int(values[GroupParamId(group, GroupField::kDetect)]));
+  if (!UsesGainComputer(detect)) return use;
+  const bool spectral = detect == DetectMode::kSpectrum;
+  for (int b = 0; b < kNumBands; ++b) {
+    for (int slot = 0; slot < 2; ++slot) {
+      const auto f = [&](BandField a, BandField bf) {
+        return values[BandParamId(b, slot == 0 ? a : bf)];
+      };
+      if (f(BandField::kDynOn, BandField::kDynBOn) < 0.5 ||
+          Int(f(BandField::kDynGroup, BandField::kDynBGroup)) != group) {
+        continue;
+      }
+      const auto target = static_cast<DynTarget>(
+          Int(f(BandField::kDynTarget, BandField::kDynBTarget)));
+      if (target == DynTarget::kGain) {
+        use.ratio = true;
+      } else if (!spectral || target == DynTarget::kMorph) {
+        use.span = true;
+      }
+    }
+  }
+  return use;
+}
+
 std::optional<double> ParseSlotText(const ParamValues& values, int id,
                                     const std::string& text) {
-  if (ParamTable()[id].unit == kRatioUnit) return ParseRatio(text);
+  if (ParamTable()[id].unit == kRatioUnit) {
+    // A Span ("20 dB", or a bare number where the control shows a Span).
+    const bool db = text.find("dB") != std::string::npos ||
+                    text.find("db") != std::string::npos;
+    const bool ratio = text.find(':') != std::string::npos;
+    if (db || (!ratio &&
+               GroupRatioUse(values, RatioGroup(id)).shows_span())) {
+      if (text.find("inf") != std::string::npos ||
+          text.find("\xe2\x88\x9e") != std::string::npos) {
+        return 1.0;
+      }
+      char* end = nullptr;
+      const double span = std::strtod(text.c_str(), &end);
+      if (end == text.c_str() || !std::isfinite(span)) return std::nullopt;
+      return RatioForSpan(span);
+    }
+    return ParseRatio(text);
+  }
   if (ParamTable()[id].kind == ParamKind::kOption) {
     const std::vector<std::string> labels =
         OptionLabels(BandTypeOf(values, id / kNumBandFields));

@@ -375,15 +375,21 @@ class EqGraph final : public iplug::igraphics::IControl {
     if (const int dyn = HitDynHandle(x, y); dyn >= 0) {
       const int group = HandleGroup(dyn);
       if (group < 0) return;
-      const GroupField f = mod.A ? GroupField::kKnee
-                           : DynTargetOfSelected(dyn) == DynTarget::kGain
-                               ? GroupField::kRatio
-                               : GroupField::kSpan;
+      // The Ratio control is also the Span (D22).
+      const bool span = !mod.A && DynTargetOfSelected(dyn) != DynTarget::kGain;
+      const GroupField f = mod.A ? GroupField::kKnee : GroupField::kRatio;
       const int id = GroupParamId(group, f);
       const ParamSpec& spec = ParamTable()[id];
       const double v = model_.Values()[id];
       double next = v;
-      if (f == GroupField::kRatio) {
+      if (span) {
+        // In dB of Span: 1 dB per notch (0.25 with Shift).
+        const double from = SpanForRatio(v);
+        const double to = std::max(
+            0.0, (std::isfinite(from) ? from : kSpanPerRatio * 2.0) +
+                     d * (mod.S ? 0.25 : 1.0));
+        next = RatioForSpan(to);
+      } else if (f == GroupField::kRatio) {
         // In ratio steps: about 10% per notch (1% with Shift).
         next = v * std::pow(mod.S ? 1.01 : 1.1, d);
         // At least one detent, so a notch never snaps back.
@@ -460,7 +466,13 @@ class EqGraph final : public iplug::igraphics::IControl {
   }
   // "G1 Ratio 4.0:1".
   std::string GroupParamText(int id) const {
-    return ParamTable()[id].name + " " + ParamText(id);
+    std::string name = ParamTable()[id].name;
+    // The Ratio control shown as a Span (D22).
+    if (ParamTable()[id].unit == kRatioUnit &&
+        GroupRatioUse(model_.Values(), RatioGroup(id)).shows_span()) {
+      name = name.substr(0, name.find(' ')) + " Span";
+    }
+    return name + " " + ParamText(id);
   }
   // "G1 Threshold -20.00 dB · Attack 5.0 ms".
   std::string GroupDragText() const {

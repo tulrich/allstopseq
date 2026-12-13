@@ -90,8 +90,9 @@ inline constexpr float kRowPitch = 34.f;
 
 // The dynamics panel's contents: the routing map thumbnail, the group tabs
 // and the selected group's summary, an optional warning, the page tabs
-// (Detector, Trigger, Source), then the page: the detector scope when it
-// wants one and there is room, and its fields in two columns.
+// (Source, Trigger, Detector), then the page: its fields in two columns,
+// right under the tabs so they stay put from page to page, and the
+// detector scope below them when the page wants one and there is room.
 inline constexpr float kGroupTabsHeight = 56.f;
 inline constexpr float kPageTabsHeight = 30.f;
 inline constexpr float kThumbnailScale = 0.55f;  // The map's heads and lines.

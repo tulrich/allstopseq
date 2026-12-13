@@ -17,7 +17,8 @@ namespace eeq {
 // per channel.  Gain-target bands map the over through the group's Ratio
 // (GainFraction) and smooth it with its attack/hold/release themselves (a
 // Follower each, per control block), so each stops at its own Dyn Range.
-// The group's own control signal D in [0, 1] is the Span sweep (Sweep),
+// The group's own control signal D in [0, 1] is the Span sweep (Sweep; the
+// Span follows from the Ratio),
 // smoothed per sample, for the other targets.  Attack applies while the
 // level rises and Release while it falls, in either Mode.
 // With Detect = Vowel or Pitch, the conditioned input (mono) feeds a Tracker
@@ -97,9 +98,10 @@ class DynamicsGroup {
   // jumps to it if `snap`; returns the new value.
   double Follow(double target, Follower& f, bool snap = false) const;
 
-  // The sweep D for an over: 0 at the threshold, 1 at Span past it.
+  // The sweep D for an over: 0 at the threshold, 1 at Span past it (the
+  // Span the Ratio gives).
   double Sweep(double over_db) const {
-    if (p_.span_db <= 0.0) return over_db > 0.0 ? 1.0 : 0.0;
+    if (over_db <= 0.0) return 0.0;
     return std::min(over_db * inv_span_, 1.0);
   }
   // A gain-target band's fraction of its Dyn Range for an over: the change

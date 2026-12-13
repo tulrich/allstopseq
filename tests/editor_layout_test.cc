@@ -110,20 +110,23 @@ TEST_CASE("The dynamics panel stacks the map, tabs and a page", "[layout]") {
         if (h >= 600.f) REQUIRE(P.map_thumbnail);
         REQUIRE(P.warning.t >= P.header.b);
         REQUIRE(P.pages.t >= P.warning.b);
-        float bottom = P.pages.b;
-        if (P.show_scope) {
-          REQUIRE(P.scope.t >= bottom);
-          REQUIRE(P.scope.h() >= 60.f);
-          bottom = P.scope.b;
-        }
-        REQUIRE((want != ScopeWant::kNone || !P.show_scope));
-        // Every row fits from a panel the compact drawer's height up.
+        // Every row fits from a panel the compact drawer's height up,
+        // starting right under the page tabs whatever the page.
         REQUIRE(P.cells.size() == 2u * rows);
+        REQUIRE(P.cells.front().t >= P.pages.b);
+        REQUIRE(P.cells.front().t <= P.pages.b + 8.f);
+        float bottom = P.pages.b;
         for (const Rect& c : P.cells) {
-          REQUIRE(c.t >= bottom);
           REQUIRE(c.b <= h);
           REQUIRE(c.h() >= 28.f);  // Touch-sized.
+          bottom = std::max(bottom, c.b);
         }
+        if (P.show_scope) {  // Under the fields.
+          REQUIRE(P.scope.t >= bottom);
+          REQUIRE(P.scope.b <= h);
+          REQUIRE(P.scope.h() >= 60.f);
+        }
+        REQUIRE((want != ScopeWant::kNone || !P.show_scope));
         if (P.show_sc_meter) REQUIRE(P.sc_meter.b <= h);
       }
     }

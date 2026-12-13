@@ -56,10 +56,9 @@ enum class GroupField {
   kLink,
   kScListen,
   kHysteresis,
-  kRatio,
-  kSpan,
+  kRatio,  // Also the Span (SpanForRatio): one control for both, D22.
 };
-inline constexpr int kNumGroupFields = 18;
+inline constexpr int kNumGroupFields = 17;
 
 enum class GlobalField {
   kOutputMode,
@@ -160,6 +159,24 @@ std::string FormatParamValue(const ParamValues& values, int id, double value);
 inline constexpr const char* kRatioUnit = ":1";
 std::string FormatRatio(double ratio);
 std::optional<double> ParseRatio(const std::string& text);
+
+// What a group's Ratio control means for its assignments (D22): Gain
+// targets use the ratio, Freq/Morph/Shape targets sweep across the Span it
+// gives (SpanForRatio).  A Spectrum group's Freq and Shape targets use
+// neither, nor does any assignment of a Vowel or Pitch group.
+struct RatioUse {
+  bool ratio = false;
+  bool span = false;
+  // The control shows (and edits) the Span: only Span targets use it.
+  bool shows_span() const { return span && !ratio; }
+};
+RatioUse GroupRatioUse(const ParamValues& values, int group);
+// The group a parameter ID belongs to (for a group parameter).
+constexpr int RatioGroup(int id) {
+  return (id - kFirstGroupParam) / kNumGroupFields;
+}
+// A Span's text: "20.0 dB" (decimals), the infinity sign for no sweep.
+std::string FormatSpan(double span_db, int decimals);
 
 // Inverse of FormatParamValue for slot, option and ratio parameters: returns the
 // host value, or nullopt if the text can't be parsed (or the slot is unused).

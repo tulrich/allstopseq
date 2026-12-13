@@ -2,6 +2,7 @@
 #define ALLSTOPSEQ_DSP_ENGINE_PARAMS_H_
 
 #include <array>
+#include <limits>
 
 namespace eeq {
 
@@ -67,6 +68,24 @@ enum class TriggerMode { kAbove, kBelow };
 // Range of it).
 enum class DetectMode { kLevel, kVowel, kPitch, kSpectrum };
 inline constexpr double kRatioInfinity = 100.0;
+
+// Freq, Morph and Shape targets sweep across a Span, derived from the
+// group's Ratio (one control serves both, D22): the dB past the threshold
+// at which they reach their full Dyn Range.  Span = kSpanPerRatio /
+// (Ratio - 1): 4:1 is 20 dB, 11:1 is 6 dB, 2:1 is 60 dB; infinity is 0 (the
+// full range at once) and 1:1 is infinite (no sweep).
+inline constexpr double kSpanPerRatio = 60.0;
+inline double SpanForRatio(double ratio) {
+  if (ratio >= kRatioInfinity) return 0.0;
+  if (ratio <= 1.0) return std::numeric_limits<double>::infinity();
+  return kSpanPerRatio / (ratio - 1.0);
+}
+inline double RatioForSpan(double span_db) {
+  if (!(span_db > kSpanPerRatio / (kRatioInfinity - 1.0))) {
+    return kRatioInfinity;
+  }
+  return 1.0 + kSpanPerRatio / span_db;
+}
 // Whether the group's threshold, knee and so on apply.
 inline bool UsesGainComputer(DetectMode m) {
   return m == DetectMode::kLevel || m == DetectMode::kSpectrum;
@@ -140,13 +159,11 @@ struct GroupParams {
   double rise_db = 6.0;         // dB above average, used at alpha = 1
   // Gain-target bands: the ratio of the change (compressor or expander,
   // section 3.B), with Dyn Range as the most it applies.  At or above
-  // kRatioInfinity it is infinite (a limiter or gate).
+  // kRatioInfinity it is infinite (a limiter or gate).  Other targets
+  // sweep across SpanForRatio(ratio).
   double ratio = 4.0;
   // Soft knee: the width (dB) of the curve's bend around the threshold.
   double knee_db = 6.0;
-  // Other targets (Freq, Morph, Shape): reach their full Dyn Range this far
-  // (dB) past the threshold.
-  double span_db = 20.0;
   // Once triggered, how far (dB) the trigger must fall back past the
   // threshold to release (a gate's open/close gap).
   double hysteresis_db = 0.0;
