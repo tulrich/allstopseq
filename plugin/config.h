@@ -1,7 +1,7 @@
 #define PLUG_NAME "All Stops EQ"
 #define PLUG_MFR "tulrich"
-#define PLUG_VERSION_HEX 0x00000100
-#define PLUG_VERSION_STR "0.1.0"
+#define PLUG_VERSION_HEX 0x00000200
+#define PLUG_VERSION_STR "0.2.0"
 #if defined(AUv3_API)
 // The AUv3 is a separate component, so it can sit beside the AUv2.
 #define PLUG_UNIQUE_ID 'AsE3'

@@ -20,7 +20,7 @@
 			<key>type</key>
 			<string>aufx</string>
 			<key>version</key>
-			<integer>256</integer>
+			<integer>512</integer>
 		</dict>
 	</array>
 	<key>AudioUnit Version</key>
@@ -30,7 +30,7 @@
 	<key>CFBundleExecutable</key>
 	<string>AllStopsEQ</string>
 	<key>CFBundleGetInfoString</key>
-	<string>All Stops EQ v0.1.0 Copyright 2026 Thatcher Ulrich</string>
+	<string>All Stops EQ v0.2.0 Copyright 2026 Thatcher Ulrich</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.tulrich.audiounit.AllStopsEQ</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -40,11 +40,11 @@
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleSignature</key>
 	<string>AsEQ</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CSResourcesFileMapped</key>
 	<true/>
 	<key>LSMinimumSystemVersion</key>

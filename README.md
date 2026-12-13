@@ -53,6 +53,12 @@ in other hosts yet. Windows builds and passes the same tests and validators
 in CI, but isn't released yet. Bug reports are welcome in
 [Issues](https://github.com/tulrich/allstopseq/issues).
 
+While in beta, the plugin keeps a small diagnostics log of audio timing and
+glitches (block sizes, processing load, signal levels and dropouts; no
+audio, and nothing else about your project) at `~/Library/Application Support/All Stops EQ/Logs/audio.log`
+(the AUv3 keeps its own inside its sandbox container). It's capped at 8 MB.
+If you report a dropout or glitch, attaching it helps.
+
 `ABOUT.md` is the detailed design and reference: every band type, the
 dynamics engine, the routing and the UI.
 

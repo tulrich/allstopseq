@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(AllStopsEQ VERSION 0.1.0)
+project(AllStopsEQ VERSION 0.2.0)
 
 # The plugin is a separate CMake project from the DSP library and tests,
 # because iPlug2.cmake sets global state (C++ standard, MSVC static runtime)

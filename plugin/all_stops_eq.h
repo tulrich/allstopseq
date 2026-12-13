@@ -1,5 +1,5 @@
-#ifndef ALLSTOPSEQ_PLUGIN_EVERYTHING_EQ_H_
-#define ALLSTOPSEQ_PLUGIN_EVERYTHING_EQ_H_
+#ifndef ALLSTOPSEQ_PLUGIN_ALL_STOPS_EQ_H_
+#define ALLSTOPSEQ_PLUGIN_ALL_STOPS_EQ_H_
 
 #include <array>
 #include <atomic>
@@ -213,4 +213,4 @@ class AllStopsEq final : public iplug::Plugin, public EditorModel {
 
 }  // namespace eeq
 
-#endif  // ALLSTOPSEQ_PLUGIN_EVERYTHING_EQ_H_
+#endif  // ALLSTOPSEQ_PLUGIN_ALL_STOPS_EQ_H_
