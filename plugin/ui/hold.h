@@ -52,8 +52,8 @@ class HoldGesture {
 // kNear, down to 0.1 far away), like scrubbing on iOS.
 inline double ScrubGear(float away) {
   constexpr float kNear = 24.f, kPerHalving = 48.f;
-  const float far = std::max(0.f, std::abs(away) - kNear);
-  return std::max(0.1, 1.0 / (1.0 + far / kPerHalving));
+  const float beyond = std::max(0.f, std::abs(away) - kNear);
+  return std::max(0.1, 1.0 / (1.0 + beyond / kPerHalving));
 }
 
 }  // namespace eeq
