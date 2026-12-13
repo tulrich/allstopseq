@@ -133,12 +133,12 @@ EngineParams BuildEngineParams(const ParamValues& values, bool mono_output);
 ParamValues ValuesFromEngineParams(const EngineParams& params);
 
 // The edits (parameter ID, normalized value) that connect band's Dyn
-// assignment `slot` (0 = A, 1 = B) to `group`: Target Gain with Range 0, to
-// set on the graph or the card, or for a Vocoder, Shape at Amount -50%
-// (Level mode, ducking) or 100% (Shape mode).
-std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& values,
-                                                   int band, int slot,
-                                                   int group);
+// assignment `slot` (0 = A, 1 = B) to `group`, with the target and range
+// DefaultConnection (model/assignment_check.h) picks for the band type and
+// the group's Detect mode.
+std::vector<std::pair<int, double>> ConnectEdits(const ParamValues& values,
+                                                 int band, int slot,
+                                                 int group);
 
 // The detent nearest a parameter value (host units), for edits made in the
 // plugin UI: levels (dB, phon) in 0.5 dB steps, times in 0.1 ms steps below

@@ -16,6 +16,7 @@ add_library(eeq_model STATIC
   editor_layout.cc
   engine_params_json.cc
   match_curve.cc
+  assignment_check.cc
   param_table.cc
   preset_library.cc
   presets.cc

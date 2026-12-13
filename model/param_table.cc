@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <optional>
 
+#include "model/assignment_check.h"
 #include "model/slot_mapping.h"
 
 namespace eeq {
@@ -267,36 +268,33 @@ ParamValues DefaultParamValues() {
   return v;
 }
 
-std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& v,
-                                                   int band, int slot,
-                                                   int group) {
+std::vector<std::pair<int, double>> ConnectEdits(const ParamValues& v,
+                                                 int band, int slot,
+                                                 int group) {
   const bool a = slot == 0;
   const BandType type = BandTypeOf(v, band);
-  const bool vocoder = type == BandType::kVocoder;
-  // A Match band's amount eases off as the group fires.
-  const bool match = type == BandType::kMatch;
-  const DynTarget target =
-      vocoder || match ? DynTarget::kShape : DynTarget::kGain;
-  // A Vocoder in Level mode ducks where the source is loud (-50%, as the
-  // Spectral Ducking preset); in Shape mode it takes on the source's shape.
-  const bool vocoder_level =
-      vocoder && Int(v[BandParamId(band, BandField::kOption)]) ==
-                     static_cast<int>(VocoderMode::kLevel);
+  const ConnectDefaults d = DefaultConnection(
+      type, Int(v[BandParamId(band, BandField::kOption)]),
+      static_cast<DetectMode>(Int(v[GroupParamId(group, GroupField::kDetect)])));
   const int target_id =
       BandParamId(band, a ? BandField::kDynTarget : BandField::kDynBTarget);
   const double targets =
       static_cast<double>(ParamTable()[target_id].enum_labels.size() - 1);
-  return {{
+  std::vector<std::pair<int, double>> edits = {
       {BandParamId(band, a ? BandField::kDynOn : BandField::kDynBOn), 1.0},
       {BandParamId(band, a ? BandField::kDynGroup : BandField::kDynBGroup),
        group / static_cast<double>(kNumGroups - 1)},
-      {target_id, static_cast<int>(target) / targets},
+      {target_id, static_cast<int>(d.target) / targets},
       {BandParamId(band, a ? BandField::kDynRange : BandField::kDynBRange),
-       vocoder ? SlotFromPhysical(DynRangeMapping(target),
-                                  vocoder_level ? -50.0 : 100.0)
-       : match ? SlotFromPhysical(DynRangeMapping(target), -100.0)
-               : kSlotDefault},
-  }};
+       SlotFromPhysical(DynRangeMapping(d.target), d.range)},
+  };
+  if (d.x) {
+    if (const std::optional<SlotMapping> m = SlotMappingFor(type, Slot::kX)) {
+      edits.push_back(
+          {BandParamId(band, BandField::kX), SlotFromPhysical(*m, *d.x)});
+    }
+  }
+  return edits;
 }
 
 double SanitizeParamValue(int id, double value) {

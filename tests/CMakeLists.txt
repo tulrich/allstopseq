@@ -5,6 +5,7 @@ add_executable(eeq_tests
   dynamics_test.cc
   lookahead_test.cc
   param_table_test.cc
+  assignment_check_test.cc
   state_test.cc
   realtime_test.cc
   automation_test.cc
