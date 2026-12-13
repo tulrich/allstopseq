@@ -64,6 +64,18 @@ iplug_add_plugin(${PROJECT_NAME}
   LINK eeq_model
 )
 
+# Windows: the plug-in DLLs all share the output name AllStopsEQ, so their
+# import libraries (.lib, .exp) went to one folder, and parallel builds
+# raced to write them (LNK1104).  Each target gets its own.
+if(WIN32)
+  foreach(_fmt vst3 clap app)
+    if(TARGET ${PROJECT_NAME}-${_fmt})
+      set_target_properties(${PROJECT_NAME}-${_fmt} PROPERTIES
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/implib/${_fmt}")
+    endif()
+  endforeach()
+endif()
+
 # macOS: ad-hoc sign each bundle (ABOUT.md D11), then optionally install it.
 if(APPLE)
   # The AUv3's framework and app extension go inside the app. iPlug2's own
