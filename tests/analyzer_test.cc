@@ -107,4 +107,40 @@ TEST_CASE("Analyzer reads a sine at its level and frequency", "[analyzer]") {
   REQUIRE(std::abs(db[peak] - (-6.02f - 4.f)) < 1.0f);
 }
 
+TEST_CASE("Analyzer draws resolved harmonics as a smooth envelope",
+          "[analyzer]") {
+  // A 100 Hz saw: its harmonics are resolved at the low end, with deep dips
+  // between them in the bins.  The trace keeps the peaks and fills the dips,
+  // by at most 6 dB at 1/6 octave from a peak.
+  constexpr double kFs = 48000.0;
+  SpectrumAnalyzer analyzer(4096);
+  std::vector<float> x(4096);
+  for (size_t i = 0; i < x.size(); ++i) {
+    const double ph = std::fmod(100.0 * i / kFs, 1.0);
+    x[i] = static_cast<float>(0.5 * (2.0 * ph - 1.0));
+  }
+  analyzer.AddSamples(x.data(), static_cast<int>(x.size()));
+  const std::vector<double> freqs = DisplayFrequencies(400);
+  std::vector<float> db;
+  analyzer.Compute(freqs, kFs, 0.0, 0.0, db);
+  auto at = [&](double f) {
+    size_t best = 0;
+    for (size_t i = 0; i < freqs.size(); ++i) {
+      if (std::abs(std::log(freqs[i] / f)) <
+          std::abs(std::log(freqs[best] / f))) {
+        best = i;
+      }
+    }
+    return db[best];
+  };
+  // The 5th harmonic (amplitude 0.5 * 2 / (5 pi)) reads at its level.
+  const float h5 = at(500.0);
+  CAPTURE(h5);
+  REQUIRE(std::abs(h5 - 20.f * std::log10(1.0 / (5.0 * kPi))) < 1.5f);
+  // Between the 5th and 6th (0.13 octave from each): within ~4 dB.
+  const float dip = at(550.0);
+  CAPTURE(dip);
+  REQUIRE(dip > at(600.0) - 5.f);
+}
+
 }  // namespace eeq::test

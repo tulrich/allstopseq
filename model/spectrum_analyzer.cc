@@ -40,16 +40,16 @@ void Fft::Forward(std::vector<std::complex<float>>& data) const {
   }
 }
 
-SpectrumAnalyzer::SpectrumAnalyzer(int fft_size)
-    : fft_(fft_size),
-      history_(fft_size, 0.f),
-      window_(fft_size),
-      work_(fft_size),
-      bins_db_(fft_size / 2 + 1) {
+SpectrumAnalyzer::SpectrumAnalyzer(int window_size)
+    : fft_(window_size * kZeroPad),
+      history_(window_size, 0.f),
+      window_(window_size),
+      work_(window_size * kZeroPad),
+      bins_db_(window_size * kZeroPad / 2 + 1) {
   double sum = 0.0;
-  for (int i = 0; i < fft_size; ++i) {
+  for (int i = 0; i < window_size; ++i) {
     window_[i] =
-        static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * i / fft_size));
+        static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * i / window_size));
     sum += window_[i];
   }
   // A sine of amplitude A peaks at A * sum(window) / 2 in its bin.
@@ -77,14 +77,16 @@ void SpectrumAnalyzer::Compute(const std::vector<double>& freqs,
                                double sample_rate, double tilt_db_per_octave,
                                double dt_seconds, std::vector<float>& out_db) {
   const int n = fft_.size();
+  const int w = static_cast<int>(history_.size());
   // The bins change only with new audio, and a window of silence is the
   // floor.
-  if (zero_run_ >= n) {
+  if (zero_run_ >= w) {
     std::fill(bins_db_.begin(), bins_db_.end(), kFloorDb);
   } else if (fresh_) {
-    for (int i = 0; i < n; ++i) {
-      work_[i] = {history_[(write_pos_ + i) % n] * window_[i], 0.f};
+    for (int i = 0; i < w; ++i) {
+      work_[i] = {history_[(write_pos_ + i) % w] * window_[i], 0.f};
     }
+    std::fill(work_.begin() + w, work_.end(), std::complex<float>{});
     fft_.Forward(work_);
     for (int k = 0; k <= n / 2; ++k) {
       const float mag = std::abs(work_[k]) * window_gain_;
@@ -115,8 +117,31 @@ void SpectrumAnalyzer::Compute(const std::vector<double>& freqs,
     } else {
       for (int k = k0; k <= k1; ++k) db = std::max(db, bins_db_[k]);
     }
-    out_db[i] = db + static_cast<float>(tilt_db_per_octave *
-                                        std::log2(freqs[i] / 1000.0));
+    out_db[i] = db;
+  }
+
+  // The envelope: each point is at least its neighbors' level less a drop
+  // that grows with the square of the distance in octaves, which fills the
+  // dips between resolved harmonics (more at higher frequencies, where
+  // they're closer in octaves) and keeps every peak's level.
+  envelope_.assign(out_db.begin(), out_db.end());
+  log_f_.resize(m);
+  for (size_t i = 0; i < m; ++i) log_f_[i] = std::log2(freqs[i]);
+  const double reach = std::sqrt(60.0 / kEnvelopeDbPerOctave2);
+  for (size_t i = 0; i < m; ++i) {
+    float best = envelope_[i];
+    for (size_t j = i; j-- > 0 && log_f_[i] - log_f_[j] < reach;) {
+      const double d = log_f_[i] - log_f_[j];
+      best = std::max(best, envelope_[j] - static_cast<float>(
+                                               kEnvelopeDbPerOctave2 * d * d));
+    }
+    for (size_t j = i + 1; j < m && log_f_[j] - log_f_[i] < reach; ++j) {
+      const double d = log_f_[j] - log_f_[i];
+      best = std::max(best, envelope_[j] - static_cast<float>(
+                                               kEnvelopeDbPerOctave2 * d * d));
+    }
+    out_db[i] = best + static_cast<float>(tilt_db_per_octave *
+                                          std::log2(freqs[i] / 1000.0));
   }
 
   // Ballistics: instant attack, linear release.
