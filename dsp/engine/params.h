@@ -53,7 +53,10 @@ enum class VintageAtten { k5k, k10k, k20k };  // Vintage High
 // Which harmonics of f0 a Comb's teeth sit on.
 enum class CombHarmonics { kAll, kOdd, kEven };
 // How a Vocoder follows its source (dsp/bands/vocoder.h).
-enum class VocoderMode { kShape, kLevel };
+// Vocoder: Level (the default) moves each region by how far the source
+// is over the threshold there, so a negative Amount only cuts; Shape
+// imposes the source's spectral shape (a talk box), boosting as well.
+enum class VocoderMode { kLevel, kShape };
 inline constexpr int kNumOptions = 6;
 
 enum class DetectorInput { kInternalDry, kInternalBandSum, kExternalSc };

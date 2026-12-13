@@ -59,7 +59,7 @@ const std::pair<const char*, CombHarmonics> kCombHarmonics[] = {
     {"Odd", CombHarmonics::kOdd},
     {"Even", CombHarmonics::kEven}};
 const std::pair<const char*, VocoderMode> kVocoderModes[] = {
-    {"Shape", VocoderMode::kShape}, {"Level", VocoderMode::kLevel}};
+    {"Level", VocoderMode::kLevel}, {"Shape", VocoderMode::kShape}};
 const std::pair<const char*, VintageAtten> kVintageAttens[] = {
     {"5k", VintageAtten::k5k},
     {"10k", VintageAtten::k10k},

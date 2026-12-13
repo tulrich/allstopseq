@@ -143,7 +143,7 @@ std::vector<std::string> OptionLabels(BandType type) {
     case BandType::kComb:
       return {"All", "Odd", "Even"};  // CombHarmonics
     case BandType::kVocoder:
-      return {"Shape", "Level"};  // VocoderMode
+      return {"Level", "Shape"};  // VocoderMode
     default:
       return {};
   }

@@ -279,6 +279,11 @@ std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& v,
   const bool match = type == BandType::kMatch;
   const DynTarget target =
       vocoder || match ? DynTarget::kShape : DynTarget::kGain;
+  // A Vocoder in Level mode ducks where the source is loud (-50%, as the
+  // Spectral Ducking preset); in Shape mode it takes on the source's shape.
+  const bool vocoder_level =
+      vocoder && Int(v[BandParamId(band, BandField::kOption)]) ==
+                     static_cast<int>(VocoderMode::kLevel);
   const int target_id =
       BandParamId(band, a ? BandField::kDynTarget : BandField::kDynBTarget);
   const double targets =
@@ -289,7 +294,8 @@ std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& v,
        group / static_cast<double>(kNumGroups - 1)},
       {target_id, static_cast<int>(target) / targets},
       {BandParamId(band, a ? BandField::kDynRange : BandField::kDynBRange),
-       vocoder ? SlotFromPhysical(DynRangeMapping(target), 100.0)
+       vocoder ? SlotFromPhysical(DynRangeMapping(target),
+                                  vocoder_level ? -50.0 : 100.0)
        : match ? SlotFromPhysical(DynRangeMapping(target), -100.0)
                : kSlotDefault},
   }};

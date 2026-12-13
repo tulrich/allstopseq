@@ -135,7 +135,8 @@ ParamValues ValuesFromEngineParams(const EngineParams& params);
 
 // The edits (parameter ID, normalized value) that connect band's Dyn
 // assignment `slot` (0 = A, 1 = B) to `group`: Target Gain with Range 0, to
-// set on the graph or the card, or for a Vocoder, Shape at Amount 100%.
+// set on the graph or the card, or for a Vocoder, Shape at Amount -50%
+// (Level mode, ducking) or 100% (Shape mode).
 std::array<std::pair<int, double>, 4> ConnectEdits(const ParamValues& values,
                                                    int band, int slot,
                                                    int group);
