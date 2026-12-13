@@ -10,7 +10,6 @@
         "scFilter": "HP",
         "scHz": 5000,
         "rmsWindowMs": 5,
-        "alpha": 0.0,
         "thresholdDb": -34,
         "kneeDb": 6,
         "mode": "Above",

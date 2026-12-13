@@ -35,7 +35,7 @@ void DynamicsGroup::ResetOver() {
   // The silent floor, so that bands starting out snap to where it puts them
   // (a gate closed).
   const double floor_db = 10.0 * std::log10(kFloorPower);
-  trigger_.fill(floor_db - p_.alpha * floor_db);
+  trigger_.fill(floor_db - alpha_ * floor_db);
   for (int ch = 0; ch < kNumChannels; ++ch) {
     engaged_[ch] = false;
     over_[ch] = block_over_[ch] = OverDb(trigger_[ch], teff_, p_.knee_db,
@@ -74,7 +74,9 @@ void DynamicsGroup::DesignScFilter(bool snap_now) {
 
 void DynamicsGroup::SetParams(const GroupParams& p) {
   p_ = p;
-  p_.alpha = std::clamp(p_.alpha, 0.0, 1.0);
+  // Transient detection measures the fast level against the RMS average
+  // (the trigger's alpha = 1, ABOUT.md 3.B); the others the level alone.
+  alpha_ = p_.detect == DetectMode::kTransient ? 1.0 : 0.0;
   p_.link = std::clamp(p_.link, 0.0, 1.0);
   p_.knee_db = std::max(p_.knee_db, 0.0);
   coeff_a_ = OnePoleCoeff(kFastTauMs / 1000.0, fs_);
@@ -91,7 +93,7 @@ void DynamicsGroup::SetParams(const GroupParams& p) {
       1.0 - std::exp(-block_s / std::max(p_.release_ms / 1000.0, block_s));
   hold_blocks_ = hold_samples_ / kControlBlock;
   spectrum_.SetBallistics(p_.attack_ms, p_.release_ms);
-  teff_ = (1.0 - p_.alpha) * p_.threshold_db + p_.alpha * p_.rise_db;
+  teff_ = alpha_ > 0.0 ? p_.rise_db : p_.threshold_db;
   // 1 / Span; infinite at an infinite ratio (the full range at once).
   inv_span_ = p_.ratio >= kRatioInfinity
                   ? std::numeric_limits<double>::infinity()
@@ -114,9 +116,8 @@ double DynamicsGroup::GainFraction(const GroupParams& p, double over_db,
 }
 
 double DynamicsGroup::SpectralOver(double hz, Follower& f) const {
-  const double mean = p_.alpha > 0.0 ? spectrum_.MeanDb() : 0.0;
-  return OverDb(spectrum_.DbAt(hz) - p_.alpha * mean, teff_, p_.knee_db,
-                p_.mode, p_.hysteresis_db, f.engaged);
+  return OverDb(spectrum_.DbAt(hz), teff_, p_.knee_db, p_.mode,
+                p_.hysteresis_db, f.engaged);
 }
 
 double DynamicsGroup::SpectralPeakOffset(double hz, double range_oct) const {
@@ -170,11 +171,11 @@ void DynamicsGroup::Process(double in0, double in1) {
     sig_a_[ch] += coeff_a_ * (pw[ch] - sig_a_[ch]);
     sig_b_[ch] += coeff_b_ * (pw[ch] - sig_b_[ch]);
     const double a_db = FastPowerToDb(std::max(sig_a_[ch], kFloorPower));
-    // The slow average only counts with some Alpha.
+    // The slow average only counts in Transient.
     trigger_[ch] =
-        p_.alpha == 0.0
+        alpha_ == 0.0
             ? a_db
-            : a_db - p_.alpha * FastPowerToDb(std::max(sig_b_[ch], kFloorPower));
+            : a_db - FastPowerToDb(std::max(sig_b_[ch], kFloorPower));
 
     double& d = control_[ch];
     if (tracking) {

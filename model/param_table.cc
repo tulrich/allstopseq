@@ -191,8 +191,6 @@ std::vector<ParamSpec> MakeTable() {
                    "dB", false, kLevelDetentDb);
     at(GroupField::kMode) =
         Enum(k + "mode", n + "Mode", g, 0, {"Above", "Below"});
-    at(GroupField::kAlpha) =
-        Continuous(k + "alpha", n + "Alpha", g, 0.0, 1.0, 0.0, "", false, 0.01);
     at(GroupField::kRmsWindow) =
         Continuous(k + "rms_window_ms", n + "RMS Window", g, 1.0, 400.0, 15.0,
                    "ms", true, 0.1);
@@ -200,7 +198,7 @@ std::vector<ParamSpec> MakeTable() {
         Enum(k + "input", n + "Input", g, 0,
              {"Internal Dry", "Internal Band-Sum", "External SC"});
     at(GroupField::kDetect) = Enum(k + "detect", n + "Detect", g, 0,
-                                   {"Level", "Vowel", "Pitch", "Spectrum"});
+                                   {"Level", "Transient", "Vowel", "Pitch", "Spectrum"});
     at(GroupField::kScFilter) =
         Enum(k + "sc_filter", n + "SC Filter", g, 0,
              {"Off", "BP", "LP", "HP", "Tilt", "K-Weight"});
@@ -357,7 +355,6 @@ EngineParams BuildEngineParams(const ParamValues& v, bool mono_output) {
     gp.sc_hz = at(GroupField::kScHz);
     gp.sc_listen = at(GroupField::kScListen) >= 0.5;
     gp.rms_window_ms = at(GroupField::kRmsWindow);
-    gp.alpha = at(GroupField::kAlpha);
     gp.link = at(GroupField::kLink) / 100.0;
     gp.threshold_db = at(GroupField::kThreshold);
     gp.rise_db = at(GroupField::kRise);
@@ -424,7 +421,6 @@ ParamValues ValuesFromEngineParams(const EngineParams& p) {
     set(GroupField::kScHz, gp.sc_hz);
     set(GroupField::kScListen, gp.sc_listen);
     set(GroupField::kRmsWindow, gp.rms_window_ms);
-    set(GroupField::kAlpha, gp.alpha);
     set(GroupField::kLink, gp.link * 100.0);
     set(GroupField::kThreshold, gp.threshold_db);
     set(GroupField::kRise, gp.rise_db);

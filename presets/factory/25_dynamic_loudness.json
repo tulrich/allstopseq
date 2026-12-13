@@ -9,7 +9,6 @@
         "input": "InternalDry",
         "scFilter": "KWeight",
         "rmsWindowMs": 300,
-        "alpha": 0.0,
         "thresholdDb": -24,
         "kneeDb": 6,
         "mode": "Below",

@@ -74,6 +74,7 @@ const std::pair<const char*, ScFilter> kScFilters[] = {
     {"Tilt", ScFilter::kTilt}, {"KWeight", ScFilter::kKWeight}};
 const std::pair<const char*, DetectMode> kDetectModes[] = {
     {"Level", DetectMode::kLevel},
+    {"Transient", DetectMode::kTransient},
     {"Vowel", DetectMode::kVowel},
     {"Pitch", DetectMode::kPitch},
     {"Spectrum", DetectMode::kSpectrum}};
@@ -146,7 +147,13 @@ void ApplyEngineParamsJson(const json& j, EngineParams& p) {
       Read(g, "scHz", gp.sc_hz);
       Read(g, "scListen", gp.sc_listen);
       Read(g, "rmsWindowMs", gp.rms_window_ms);
-      Read(g, "alpha", gp.alpha);
+      // An older file's Alpha: at 0.5 and up, a level group was mostly
+      // transient detection (Transient since D23).
+      if (g.contains("alpha") && gp.detect == DetectMode::kLevel) {
+        double alpha = 0.0;
+        Read(g, "alpha", alpha);
+        if (alpha >= 0.5) gp.detect = DetectMode::kTransient;
+      }
       Read(g, "link", gp.link);
       Read(g, "thresholdDb", gp.threshold_db);
       Read(g, "riseDb", gp.rise_db);
@@ -269,7 +276,6 @@ json EngineParamsToJson(const EngineParams& p) {
     Write(j, "scHz", gp.sc_hz, d.sc_hz);
     Write(j, "scListen", gp.sc_listen, d.sc_listen);
     Write(j, "rmsWindowMs", gp.rms_window_ms, d.rms_window_ms);
-    Write(j, "alpha", gp.alpha, d.alpha);
     Write(j, "link", gp.link, d.link);
     Write(j, "thresholdDb", gp.threshold_db, d.threshold_db);
     Write(j, "riseDb", gp.rise_db, d.rise_db);

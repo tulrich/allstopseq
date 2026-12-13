@@ -15,13 +15,11 @@
       },
       {
         "input": "InternalDry",
-        "alpha": 0.3,
-        "thresholdDb": -22.5,
-        "riseDb": 6,
+        "thresholdDb": -20,
         "kneeDb": 0,
         "attackMs": 5,
         "releaseMs": 120,
-        "ratio": 1.5
+        "ratio": 1.3
       }
     ],
     "bands": [

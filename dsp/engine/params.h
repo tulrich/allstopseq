@@ -69,7 +69,11 @@ enum class TriggerMode { kAbove, kBelow };
 // every other band's D runs the gain computer on the level at the band's
 // own frequency (Dyn Target Freq: follows the loudest point within Dyn
 // Range of it).
-enum class DetectMode { kLevel, kVowel, kPitch, kSpectrum };
+// Level: the detector's level against the Threshold (dBFS).  Transient:
+// how far the fast level jumps above the RMS Window average, against the
+// Rise (dB), the same for soft and hard hits.  Vowel, Pitch: tracking.
+// Spectrum: the spectral envelope, its level per band against the Threshold.
+enum class DetectMode { kLevel, kTransient, kVowel, kPitch, kSpectrum };
 inline constexpr double kRatioInfinity = 100.0;
 
 // Freq, Morph and Shape targets sweep across a Span, derived from the
@@ -91,7 +95,8 @@ inline double RatioForSpan(double span_db) {
 }
 // Whether the group's threshold, knee and so on apply.
 inline bool UsesGainComputer(DetectMode m) {
-  return m == DetectMode::kLevel || m == DetectMode::kSpectrum;
+  return m == DetectMode::kLevel || m == DetectMode::kTransient ||
+         m == DetectMode::kSpectrum;
 }
 // Output modes (ABOUT.md section 3.D).  In the split modes, bands
 // 1..kSplitBands pick the split side and the rest shape the residual.
@@ -156,10 +161,9 @@ struct GroupParams {
   double sc_hz = 1000.0;
   bool sc_listen = false;
   double rms_window_ms = 15.0;
-  double alpha = 0.0;
   double link = 1.0;            // 0..1
-  double threshold_db = -20.0;  // dBFS, used at alpha = 0
-  double rise_db = 6.0;         // dB above average, used at alpha = 1
+  double threshold_db = -20.0;  // dBFS, the trigger (but in Transient)
+  double rise_db = 6.0;         // dB above the average, in Transient
   // Gain-target bands: the ratio of the change (compressor or expander,
   // section 3.B), with Dyn Range as the most it applies.  At or above
   // kRatioInfinity it is infinite (a limiter or gate).  Other targets

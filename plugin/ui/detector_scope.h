@@ -92,7 +92,7 @@ class DetectorHistory {
 // The detector scope (ABOUT.md section 3.B, "trigger meter and threshold
 // handle"): the selected group's trigger level over time against the
 // effective threshold T_eff and its knee, with the group's output D below.
-// Dragging vertically moves T_eff by editing Threshold (alpha < 0.5) or Rise.
+// Dragging vertically moves T_eff: the Threshold, or the Rise in Transient.
 class DetectorScope final : public iplug::igraphics::IControl {
  public:
   DetectorScope(const iplug::igraphics::IRECT& bounds, EditorModel& model,
@@ -104,8 +104,8 @@ class DetectorScope final : public iplug::igraphics::IControl {
         graph_(graph),
         group_(group) {
     SetTooltip(
-        "Detector: the white trace is what the detector sees (level at "
-        "Alpha 0, rise above the recent average at Alpha 1). The group acts "
+        "Detector: the white trace is what the detector sees (its level, or "
+        "in Transient its rise above the recent average). The group acts "
         "past the blue threshold line, bending in across the shaded knee. The "
         "strip below is how far its bands have moved (0-100% of their Dyn "
         "Range), grey when no band uses this group, with the gain they apply "
@@ -305,21 +305,21 @@ class DetectorScope final : public iplug::igraphics::IControl {
   Settings Read(const ParamValues& v) const {
     Settings s;
     auto at = [&](GroupField f) { return v[GroupParamId(group_, f)]; };
-    s.alpha = at(GroupField::kAlpha);
-    s.teff = (1.0 - s.alpha) * at(GroupField::kThreshold) +
-             s.alpha * at(GroupField::kRise);
+    s.detect = static_cast<DetectMode>(std::lround(at(GroupField::kDetect)));
+    // Transient: the trigger is the rise above the average (alpha 1).
+    s.alpha = s.detect == DetectMode::kTransient ? 1.0 : 0.0;
+    s.teff = s.alpha > 0.0 ? at(GroupField::kRise) : at(GroupField::kThreshold);
     s.knee = at(GroupField::kKnee);
     s.hysteresis = at(GroupField::kHysteresis);
     s.below = std::lround(at(GroupField::kMode)) == 1;
-    s.detect = static_cast<DetectMode>(std::lround(at(GroupField::kDetect)));
-    // Level (dBFS) at alpha 0 blends into rise (dB above average) at 1.
+    // Level (dBFS), or rise (dB above the average) in Transient.
     s.lo = (1.0 - s.alpha) * -72.0 + s.alpha * -24.0;
     s.hi = (1.0 - s.alpha) * 0.0 + s.alpha * 36.0;
     return s;
   }
 
-  // A Spectrum group's band levels as its per-band trigger sees them (level
-  // less alpha times the spectrum's mean), on the trace's scale.
+  // A Spectrum group's band levels as its per-band trigger sees them, on
+  // the trace's scale.
   void DrawBands(iplug::igraphics::IGraphics& g, const Settings& s,
                  const iplug::igraphics::IRECT& r) const {
     namespace ig = iplug::igraphics;

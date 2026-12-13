@@ -382,7 +382,7 @@ class StripPanel final : public iplug::igraphics::IControl {
 };
 
 // The dynamics groups as tabs, G1 to G4: each with its shape, name, detect
-// mode (L Level, V Vowel, P Pitch, S Spectrum), live D (blue, filling from
+// mode (L Level, T Transient, V Vowel, P Pitch, S Spectrum), live D (blue, filling from
 // the left) and the gain its bands apply now (yellow, from the middle along
 // the bottom).  Click one to edit it.  Under the tabs, the selected group's
 // detect mode and input, and its D.
@@ -414,7 +414,7 @@ class GroupTabs final : public iplug::igraphics::IControl {
     namespace ig = iplug::igraphics;
     const ParamValues v = model_.Values();
     const GroupControls d = model_.LiveControls();
-    static const char* const kDetect[] = {"L", "V", "P", "S"};
+    static const char* const kDetect[] = {"L", "T", "V", "P", "S"};
     for (int i = 0; i < kNumGroups; ++i) {
       const ig::IRECT tab = Tab(i);
       const bool sel = i == group_;
@@ -447,7 +447,7 @@ class GroupTabs final : public iplug::igraphics::IControl {
                        cy + 4.f, tx - 0.5f, cy + 4.f);
       } else {
         const int detect =
-            std::clamp(Int(v[GroupParamId(i, GroupField::kDetect)]), 0, 3);
+            std::clamp(Int(v[GroupParamId(i, GroupField::kDetect)]), 0, 4);
         g.DrawText(theme::Text(theme::kValue, theme::kTextDim, ig::EAlign::Far),
                    kDetect[detect],
                    ig::IRECT(tab.L + 40.f, cy - 8.f, tab.R - 7.f, cy + 8.f));

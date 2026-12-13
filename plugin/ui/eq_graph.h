@@ -237,15 +237,17 @@ class EqGraph final : public iplug::igraphics::IControl {
     }
     drag_dyn_ = pick.kind == Pick::kDyn ? pick.index : -1;
     if (drag_dyn_ >= 0 && mod.A && HandleGroup(drag_dyn_) >= 0) {
-      // Option on a Dyn handle: the group's Threshold (Rise at Alpha >= 0.5)
+      // Option on a Dyn handle: the group's Threshold (Rise in Transient)
       // up and down, and its Attack sideways.
       const int group = HandleGroup(drag_dyn_);
       drag_dyn_ = -1;
       const ParamValues v = model_.Values();
-      const double alpha = v[GroupParamId(group, GroupField::kAlpha)];
+      const bool transient =
+          std::lround(v[GroupParamId(group, GroupField::kDetect)]) ==
+          static_cast<int>(DetectMode::kTransient);
       drag_group_id_ = GroupParamId(
-          group, alpha >= 0.5 ? GroupField::kRise : GroupField::kThreshold);
-      drag_group_weight_ = alpha >= 0.5 ? alpha : 1.0 - alpha;
+          group, transient ? GroupField::kRise : GroupField::kThreshold);
+      drag_group_weight_ = 1.0;
       drag_group_plain_ = v[drag_group_id_];
       drag_attack_id_ = GroupParamId(group, GroupField::kAttack);
       drag_attack_plain_ = v[drag_attack_id_];

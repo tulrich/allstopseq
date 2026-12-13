@@ -19,7 +19,7 @@ EngineParams DynamicParams(double lookahead_ms) {
   p.bands[0].dyn_range = 9.0;
   p.bands[1] = {BandType::kLowShelf, 120.0, 3.0, 0.7071};
   p.groups[0].input = DetectorInput::kExternalSc;
-  p.groups[0].alpha = 1.0;
+  p.groups[0].detect = DetectMode::kTransient;
   p.groups[0].rise_db = 6.0;
   p.groups[0].knee_db = 6.0;
   p.groups[0].attack_ms = 1.0;

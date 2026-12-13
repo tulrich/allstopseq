@@ -7,7 +7,6 @@
     "groups": [
       {
         "input": "InternalDry",
-        "alpha": 0.0,
         "thresholdDb": -17,
         "kneeDb": 0,
         "mode": "Below",

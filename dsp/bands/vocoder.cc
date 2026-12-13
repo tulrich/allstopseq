@@ -74,11 +74,9 @@ void AddVocoderShape(const SpectralEnvelope& env, const GroupParams& gp,
     }
     return;
   }
-  const double alpha = std::clamp(gp.alpha, 0.0, 1.0);
-  const double teff = (1.0 - alpha) * gp.threshold_db + alpha * gp.rise_db;
-  const double mean = alpha > 0.0 ? env.MeanDb() : 0.0;
+  const double teff = gp.threshold_db;
   for (int i = 0; i < kVocoderBands; ++i) {
-    const double trigger = env.BandDb(i) - alpha * mean;
+    const double trigger = env.BandDb(i);
     const double over =
         gp.mode == TriggerMode::kAbove ? trigger - teff : teff - trigger;
     if (over > 0.0) shape[i] += static_cast<float>(amount * over);

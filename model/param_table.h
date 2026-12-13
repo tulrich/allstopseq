@@ -47,7 +47,6 @@ enum class GroupField {
   kRise,
   kKnee,
   kMode,
-  kAlpha,
   kRmsWindow,
   kInput,
   kDetect,
@@ -58,7 +57,7 @@ enum class GroupField {
   kHysteresis,
   kRatio,  // Also the Span (SpanForRatio): one control for both, D22.
 };
-inline constexpr int kNumGroupFields = 17;
+inline constexpr int kNumGroupFields = 16;
 
 enum class GlobalField {
   kOutputMode,

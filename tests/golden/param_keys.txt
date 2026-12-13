@@ -143,7 +143,6 @@ group1.threshold_db
 group1.rise_db
 group1.knee_db
 group1.mode
-group1.alpha
 group1.rms_window_ms
 group1.input
 group1.detect
@@ -160,7 +159,6 @@ group2.threshold_db
 group2.rise_db
 group2.knee_db
 group2.mode
-group2.alpha
 group2.rms_window_ms
 group2.input
 group2.detect
@@ -177,7 +175,6 @@ group3.threshold_db
 group3.rise_db
 group3.knee_db
 group3.mode
-group3.alpha
 group3.rms_window_ms
 group3.input
 group3.detect
@@ -194,7 +191,6 @@ group4.threshold_db
 group4.rise_db
 group4.knee_db
 group4.mode
-group4.alpha
 group4.rms_window_ms
 group4.input
 group4.detect

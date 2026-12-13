@@ -574,10 +574,11 @@ void Editor::BuildPanel() {
   add(kPageDetector, GroupField::kLink, "Link",
       "Stereo link: 100% detects L and R together, 0% separately.");
   add(kPageTrigger, GroupField::kThreshold, "Threshold",
-      "Level (dBFS) the detector must cross at Alpha 0. Greyed at Alpha 1.");
+      "Level (dBFS) the detector must cross. In Transient detection, Rise "
+      "takes its place.");
   add(kPageTrigger, GroupField::kRise, "Rise",
-      "dB above the recent average a transient must jump at Alpha 1. Greyed "
-      "at Alpha 0.");
+      "Transient detection: how far (dB) the fast level must jump above the "
+      "recent average (RMS Win), the same for soft and hard hits.");
   add(kPageTrigger, GroupField::kRatio, "Ratio",
       "Ratio (Gain targets): dB in per dB of change, like a compressor "
       "(Mode Above, a cut) or an expander/gate (Mode Below, a cut); the "
@@ -596,14 +597,13 @@ void Editor::BuildPanel() {
   add(kPageTrigger, GroupField::kMode, "Mode",
       "Above: fire when the trigger is above the threshold. Below: fire when "
       "it is below (e.g. lift lows when the mix gets quiet).");
-  add(kPageTrigger, GroupField::kAlpha, "Alpha",
-      "0 = level detection (compressor-like). 1 = transient detection: how "
-      "far the fast level jumps above the RMS average, the same for soft and "
-      "hard hits. In between blends the two.");
   add(kPageTrigger, GroupField::kRmsWindow, "RMS Win",
       "Time constant of the slow average used by transient detection.");
   add(kPageSource, GroupField::kDetect, "Detect",
-      "Level: D follows the trigger (compressor-like). Vowel: D follows the "
+      "Level: D follows the detector's level against the Threshold "
+      "(compressor-like). Transient: D follows how far the level jumps above "
+      "its recent average, against the Rise, the same for soft and hard hits "
+      "(attacks; a transient shaper). Vowel: D follows the "
       "sung vowel of the detector input (D = Morph / 4; a Vowel band at OO "
       "with Dyn Target Morph and Dyn Range +4 follows it). Pitch: D follows "
       "the pitch (a band at 27.5 Hz with Dyn Target Freq and Dyn Range "
@@ -951,13 +951,16 @@ void Editor::SelectPage(int page) {
 void Editor::LayoutPanel(const ParamValues& v, bool force) {
   const EditorLayout& L = layout_;
   const int g = selected_group_;
-  const bool level = UsesGainComputer(
-      static_cast<DetectMode>(Int(v[GroupParamId(g, GroupField::kDetect)])));
+  const auto detect =
+      static_cast<DetectMode>(Int(v[GroupParamId(g, GroupField::kDetect)]));
+  const bool level = UsesGainComputer(detect);
+  const bool transient = detect == DetectMode::kTransient;
   if (page_ == kPageTrigger && !level) page_ = kPageDetector;  // No trigger.
   const bool warn = SidechainMissing(v, g);
   char key[96];
-  std::snprintf(key, sizeof(key), "%d %.0f %.0f %.0f %.0f %d %d", L.show_panel,
-                L.panel.l, L.panel.t, L.panel.r, L.panel.b, warn, page_);
+  std::snprintf(key, sizeof(key), "%d %.0f %.0f %.0f %.0f %d %d %d",
+                L.show_panel, L.panel.l, L.panel.t, L.panel.r, L.panel.b, warn,
+                page_, transient);
   if (!force && panel_key_ == key) return;
   panel_key_ = key;
   // Controls that move or hide leave their old pixels behind unless
@@ -978,7 +981,15 @@ void Editor::LayoutPanel(const ParamValues& v, bool force) {
   // Detector page is mostly the scope.
   static constexpr ScopeWant kScope[] = {ScopeWant::kIfRoom, ScopeWant::kIfRoom,
                                          ScopeWant::kFirst};
-  const std::vector<int>& fields = page_fields_[page_];
+  // Transient detection's Rise takes the Threshold's place, and only it
+  // uses the RMS window.
+  std::vector<int> fields;
+  for (const int k : page_fields_[page_]) {
+    const GroupField f = group_fields_[k].field;
+    if (f == (transient ? GroupField::kThreshold : GroupField::kRise)) continue;
+    if (f == GroupField::kRmsWindow && !transient) continue;
+    fields.push_back(k);
+  }
   const int rows = static_cast<int>(fields.size() + 1) / 2;
   const PanelLayout P =
       ComputePanelLayout(L.panel, rows, kScope[page_], warn,
@@ -1209,7 +1220,6 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
     }
     bound_group_ = g;
   }
-  const double alpha = v[GroupParamId(g, GroupField::kAlpha)];
   const auto detect =
       static_cast<DetectMode>(Int(v[GroupParamId(g, GroupField::kDetect)]));
   const bool level = UsesGainComputer(detect);
@@ -1220,18 +1230,13 @@ void Editor::UpdateDynamicsPanel(const ParamValues& v) {
   for (const GroupFieldControl& f : group_fields_) {
     bool enabled = true;
     switch (f.field) {
-      case GroupField::kThreshold:
-        enabled = level && alpha < 1.0;  // Greyed at alpha = 1 (ABOUT.md 3.B).
-        break;
-      case GroupField::kRise:
-        enabled = level && alpha > 0.0;  // Greyed at alpha = 0.
-        break;
       case GroupField::kHold:
+      case GroupField::kThreshold:
+      case GroupField::kRise:
       case GroupField::kRatio:
       case GroupField::kKnee:
       case GroupField::kHysteresis:
       case GroupField::kMode:
-      case GroupField::kAlpha:
       case GroupField::kRmsWindow:
         enabled = level;  // The tracking modes don't use the gain computer.
         break;

@@ -125,9 +125,9 @@ TEST_CASE("Hysteresis holds the trigger until it falls back", "[dynamics]") {
   REQUIRE(G::OverDb(-22, -20, 0, TriggerMode::kAbove, 0.0, engaged) == 0.0);
 }
 
-TEST_CASE("Alpha = 0 tracks level", "[dynamics]") {
+TEST_CASE("Level detection tracks level", "[dynamics]") {
   GroupParams p;
-  p.alpha = 0.0;
+  p.detect = DetectMode::kLevel;
   DynamicsGroup g = MakeGroup(p);
   size_t i = 0;
   for (double amp_db : {-40.0, -12.0, -24.0, -3.0}) {
@@ -145,9 +145,9 @@ TEST_CASE("Alpha = 0 tracks level", "[dynamics]") {
   }
 }
 
-TEST_CASE("Alpha = 1 is level independent", "[dynamics]") {
+TEST_CASE("Transient detection is level independent", "[dynamics]") {
   GroupParams p;
-  p.alpha = 1.0;
+  p.detect = DetectMode::kTransient;
   p.rms_window_ms = 50.0;
 
   // Steady sines read ~0 dB of rise at any level.
@@ -177,13 +177,13 @@ TEST_CASE("Alpha = 1 is level independent", "[dynamics]") {
   REQUIRE(std::abs(quiet - loud) < 1.0);
 }
 
-TEST_CASE("Threshold and Rise blend with alpha", "[dynamics]") {
+TEST_CASE("Transient detection triggers at the Rise", "[dynamics]") {
   GroupParams p;
   p.threshold_db = -30.0;
   p.rise_db = 10.0;
-  p.alpha = 0.25;
-  REQUIRE(std::abs(MakeGroup(p).effective_threshold() -
-                   (0.75 * -30.0 + 0.25 * 10.0)) < 1e-12);
+  REQUIRE(MakeGroup(p).effective_threshold() == -30.0);
+  p.detect = DetectMode::kTransient;
+  REQUIRE(MakeGroup(p).effective_threshold() == 10.0);
 }
 
 TEST_CASE("Attack, hold and release timing", "[dynamics]") {

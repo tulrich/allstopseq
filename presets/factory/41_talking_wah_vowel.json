@@ -7,13 +7,11 @@
     "groups": [
       {
         "input": "InternalDry",
-        "alpha": 0.3,
-        "thresholdDb": -36.25,
-        "riseDb": 6,
+        "thresholdDb": -33.75,
         "kneeDb": 0,
         "attackMs": 5,
         "releaseMs": 150,
-        "ratio": 4
+        "ratio": 3.1
       }
     ],
     "bands": [

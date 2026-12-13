@@ -13,7 +13,7 @@
         "input": "InternalDry",
         "scFilter": "HP",
         "scHz": 2000,
-        "alpha": 1.0,
+        "detect": "Transient",
         "rmsWindowMs": 50,
         "riseDb": 4,
         "kneeDb": 0,

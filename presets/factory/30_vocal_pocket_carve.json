@@ -7,7 +7,6 @@
     "groups": [
       {
         "input": "ExternalSC",
-        "alpha": 0.0,
         "thresholdDb": -35,
         "kneeDb": 6,
         "attackMs": 10,

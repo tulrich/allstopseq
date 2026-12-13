@@ -414,7 +414,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
 
   // Group heads: shape, name, detect mode (its initial), live D and the
   // applied gain.
-  static const char* const kDetect[] = {"L", "V", "P", "S"};
+  static const char* const kDetect[] = {"L", "T", "V", "P", "S"};
   for (int gi = 0; gi < kNumGroups; ++gi) {
     const ig::IRECT head = Head(gi);
     const bool active = cb_.group_active && cb_.group_active(gi);
@@ -457,7 +457,7 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       const int detect =
           std::clamp(static_cast<int>(
                          std::lround(v[GroupParamId(gi, GroupField::kDetect)])),
-                     0, 3);
+                     0, 4);
       g.DrawText(
           theme::Text(S(theme::kValue), theme::kTextDim, ig::EAlign::Far),
           kDetect[detect],

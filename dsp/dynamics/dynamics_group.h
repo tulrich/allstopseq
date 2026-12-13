@@ -13,7 +13,8 @@ namespace eeq {
 
 // One shared dynamics group (ABOUT.md section 3.B):
 //   SC filter -> x^2 -> stereo link -> sigA / sigB one-pole envelopes (dB)
-//   -> alpha continuum trigger -> soft-knee "over" (dB past the threshold)
+//   -> trigger (Level: sigA; Transient: sigA - sigB) -> soft-knee "over"
+//   (dB past the Threshold, or the Rise in Transient)
 // per channel.  Gain-target bands map the over through the group's Ratio
 // (GainFraction) and smooth it with its attack/hold/release themselves (a
 // Follower each, per control block), so each stops at its own Dyn Range.
@@ -85,9 +86,8 @@ class DynamicsGroup {
   const SpectralEnvelope& spectrum() const { return spectrum_; }
   const GroupParams& params() const { return p_; }
 
-  // Spectrum: the over for the envelope at hz, with the trigger's transient
-  // term measured against the spectrum's mean (so at alpha = 1, Rise is how
-  // far that region stands out).  `f` keeps the band's hysteresis state.
+  // Spectrum: the over for the envelope's level at hz.  `f` keeps the
+  // band's hysteresis state.
   double SpectralOver(double hz, Follower& f) const;
   // Spectrum, for a band at hz with Dyn Target Freq: the move toward the
   // envelope's loudest point within range_oct of hz, as a fraction of
@@ -154,6 +154,7 @@ class DynamicsGroup {
   double block_attack_ = 1.0, block_release_ = 1.0;
   int hold_blocks_ = 0;
   double teff_ = 0.0;
+  double alpha_ = 0.0;  // 1 in Transient: the trigger less the RMS average.
   double inv_span_ = 0.0;
   // Since Reset, no sample processed: the over reads the silent floor.
   bool fresh_ = true;
