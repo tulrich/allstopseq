@@ -42,8 +42,16 @@ if [ "$OS" == macos ]; then
 else
   fetch "$GH/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_Windows.zip" "$TOOLS/pluginval.zip"
   fetch "$GH/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_BUILD-windows.zip" "$TOOLS/clap-validator.zip"
-  [ -f "$TOOLS/pluginval.exe" ] || unzip -qo "$TOOLS/pluginval.zip" -d "$TOOLS"
-  [ -f "$TOOLS/clap-validator.exe" ] || unzip -qo "$TOOLS/clap-validator.zip" -d "$TOOLS"
+  # Runner images don't always have unzip; Windows' own tar reads zips.
+  extract() {  # extract <zip> <dir>
+    if command -v unzip >/dev/null; then
+      unzip -qo "$1" -d "$2"
+    else
+      "$SYSTEMROOT/System32/tar.exe" -xf "$(cygpath -w "$1")" -C "$(cygpath -w "$2")"
+    fi
+  }
+  [ -f "$TOOLS/pluginval.exe" ] || extract "$TOOLS/pluginval.zip" "$TOOLS"
+  [ -f "$TOOLS/clap-validator.exe" ] || extract "$TOOLS/clap-validator.zip" "$TOOLS"
   PLUGINVAL="$TOOLS/pluginval.exe"
   CLAP_VALIDATOR="$TOOLS/clap-validator.exe"
 fi
