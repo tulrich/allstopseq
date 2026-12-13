@@ -416,4 +416,36 @@ TEST_CASE("Multiband Bus Compressor compresses each region on its own",
   REQUIRE(e->band_control(6, 0) < 0.01);
 }
 
+TEST_CASE("Bypassing a compressing band passes the audio unchanged",
+          "[dynamics]") {
+  // A compressor's band, bypassed while it's pulling the level down, stops
+  // affecting the audio (its dynamics don't linger).
+  EngineParams p = FactoryParams("VCA Bus Compressor");
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  const auto n = static_cast<size_t>(kFs);
+  const Stereo loud = Sine(n, 1000.0, 0.7, kFs);
+  auto change_db = [](const Stereo& in, const Stereo& out) {
+    double pin = 0.0, pout = 0.0;
+    for (size_t i = in.size() / 2; i < in.size(); ++i) {
+      pin += double(in.l[i]) * in.l[i];
+      pout += double(out.l[i]) * out.l[i];
+    }
+    return 10.0 * std::log10(pout / pin);
+  };
+  const double compressed = change_db(loud, Run(*e, loud));
+  CAPTURE(compressed);
+  REQUIRE(compressed < -2.0);
+  p.bands[4].bypass = true;
+  e->SetParams(p);
+  e->TakeGroupActivity(0);  // Clears what it showed while compressing.
+  const double bypassed = change_db(loud, Run(*e, loud));
+  CAPTURE(bypassed);
+  REQUIRE(std::abs(bypassed) < 0.05);
+  // Nor is it shown as applying anything.
+  REQUIRE(e->band_control(4, 0) == 0.0);
+  REQUIRE(e->TakeGroupActivity(0) == 0.0);
+}
+
 }  // namespace eeq::test

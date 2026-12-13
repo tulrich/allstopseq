@@ -167,9 +167,12 @@ void Engine::ControlUpdate(bool snap_now) {
         dyn = {g.control(0), g.control(1)};
         if (ms_chan || mono) dyn[0] = dyn[1] = 0.5 * (dyn[0] + dyn[1]);
       }
+      // A bypassed band doesn't apply it (but keeps following, so it's
+      // current when it comes back).
       group_activity_[group] =
-          std::max({group_activity_[group], std::abs(dyn[0]),
-                    std::abs(dyn[1])});
+          bp.bypass ? std::max(group_activity_[group], 0.0)
+                    : std::max({group_activity_[group], std::abs(dyn[0]),
+                                std::abs(dyn[1])});
       return dyn;
     };
     const std::array<double, kNumChannels> dyn_a =
@@ -179,7 +182,10 @@ void Engine::ControlUpdate(bool snap_now) {
     auto larger = [](const std::array<double, kNumChannels>& d) {
       return std::abs(d[0]) >= std::abs(d[1]) ? d[0] : d[1];
     };
-    band_controls_[b] = {larger(dyn_a), larger(dyn_b)};
+    // What the band applies now: nothing while it's bypassed.
+    band_controls_[b] = bp.bypass ? std::array<double, 2>{0.0, 0.0}
+                                  : std::array<double, 2>{larger(dyn_a),
+                                                          larger(dyn_b)};
     std::array<ResolvedBand, kNumChannels> r{};
     for (int ch = 0; ch < kNumChannels; ++ch) {
       r[ch] = ResolveBand(bp, dyn_a[ch], dyn_b[ch], scale);

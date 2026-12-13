@@ -370,6 +370,9 @@ class EqGraph final : public iplug::igraphics::IControl {
 
   void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& mod,
                     float d) override {
+    // A trackpad sends events without movement (as a gesture starts and
+    // ends, or moves sideways); they change nothing.
+    if (d == 0.f) return;
     // On a Dyn handle: its group's Ratio (Gain) or Span (other targets), or
     // with Option its Knee.
     if (const int dyn = HitDynHandle(x, y); dyn >= 0) {
@@ -380,7 +383,12 @@ class EqGraph final : public iplug::igraphics::IControl {
       const GroupField f = mod.A ? GroupField::kKnee : GroupField::kRatio;
       const int id = GroupParamId(group, f);
       const ParamSpec& spec = ParamTable()[id];
-      const double v = model_.Values()[id];
+      // Continue from the unsnapped value the last scroll left, if nothing
+      // else has moved it, so a trackpad's small steps add up across the
+      // detents (instead of each rounding back, or jumping a whole one).
+      const double current = model_.Values()[id];
+      const double v =
+          id == wheel_id_ && current == wheel_set_ ? wheel_raw_ : current;
       double next = v;
       if (span) {
         // In dB of Span: 1 dB per notch (0.25 with Shift).
@@ -392,14 +400,14 @@ class EqGraph final : public iplug::igraphics::IControl {
       } else if (f == GroupField::kRatio) {
         // In ratio steps: about 10% per notch (1% with Shift).
         next = v * std::pow(mod.S ? 1.01 : 1.1, d);
-        // At least one detent, so a notch never snaps back.
-        const double detent = v >= 10.0 ? 1.0 : 0.1;
-        if (std::abs(next - v) < detent) next = v + (d > 0 ? detent : -detent);
       } else {
         next = v + d * (mod.S ? 0.25 : 1.0);  // dB
       }
-      model_.SetValueGesture(id, ToNormalized(id, std::clamp(next, spec.min,
-                                                             spec.max)));
+      next = std::clamp(next, spec.min, spec.max);
+      model_.SetValueGesture(id, ToNormalized(id, next));
+      wheel_id_ = id;
+      wheel_raw_ = next;
+      wheel_set_ = model_.Values()[id];
       Refresh();
       ShowReadout(GroupParamText(id), x, y, false);
       return;
@@ -1240,6 +1248,10 @@ class EqGraph final : public iplug::igraphics::IControl {
   EngineParams params_{};
   std::vector<double> freqs_;
   ChainResponse static_, ghost_, live_curves_;
+  // The last Dyn-handle scroll: its parameter, the unsnapped value it
+  // reached, and the value that was set.
+  int wheel_id_ = -1;
+  double wheel_raw_ = 0.0, wheel_set_ = 0.0;
   std::array<bool, kNumGroups> group_active_{};
   std::array<float, kNumGroups> group_gain_db_{};
   bool any_dynamic_ = false;
