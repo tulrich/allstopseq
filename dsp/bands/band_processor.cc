@@ -64,7 +64,13 @@ double ApplyModulation(BandType type, DynTarget target, double mod,
   }
   switch (target) {
     case DynTarget::kGain:
-      if (HasGain(type)) {
+      // LP and HP have no gain of their own: Gain moves their level (in a
+      // split, ducking that side).  A Notch's Gain fills it in (D25).
+      if (type == BandType::kLp || type == BandType::kHp) {
+        rb.makeup_db += mod;
+        return 0.0;
+      }
+      if (HasGain(type) || type == BandType::kNotch) {
         rb.y += mod;
         return mod;
       }
@@ -113,6 +119,9 @@ ResolvedBand ResolveBand(const BandParams& bp, double control_a,
   ResolvedBand rb;
   rb.x = bp.x, rb.y = bp.y, rb.z = bp.z, rb.option = bp.option;
   rb.y *= GainScaleFor(bp.type, global_scale);
+  // A Notch has no static gain; a Gain assignment fills it in from full
+  // depth.
+  if (bp.type == BandType::kNotch) rb.y = 0.0;
   // The Vintage attenuation is a gain too.
   if (bp.type == BandType::kVintageLow || bp.type == BandType::kVintageHigh) {
     rb.z *= global_scale;
@@ -131,7 +140,8 @@ ResolvedBand ResolveBand(const BandParams& bp, double control_a,
 BandDesign DesignResolvedBand(BandType type, const ResolvedBand& rb,
                               double fs) {
   BandDesign d = DesignBand(type, rb.x, rb.y, rb.z, rb.option, fs);
-  if (rb.makeup_db != 0.0 && d.topology == BandTopology::kSerial) {
+  if (rb.makeup_db != 0.0 && (d.topology == BandTopology::kSerial ||
+                              d.topology == BandTopology::kCrossover)) {
     d.post_gain *= DbToGain(rb.makeup_db);
   }
   return d;
@@ -188,7 +198,11 @@ BandOutput BandProcessor::Process(double x) {
       const SvfCell::Outputs s = cells_[0].Tick(x);
       const double low = cells_[1].Tick(s.low).low;
       const double high = cells_[2].Tick(s.high).high;
-      return crossover_high_ ? BandOutput{high, low} : BandOutput{low, high};
+      // The band's own side takes its level (a Gain assignment); the
+      // complement passes.
+      const double p = post_.Next();
+      return crossover_high_ ? BandOutput{high * p, low}
+                             : BandOutput{low * p, high};
     }
     case BandTopology::kComb: {
       if (!comb_buf_) return {x, 0.0};
@@ -300,8 +314,9 @@ StereoBandOutput StereoBandProcessor::Process(F64x2 x) {
       const StereoSvfCell::Outputs s = cells_[0].Tick(x);
       const F64x2 low = cells_[1].Tick(s.low).low;
       const F64x2 high = cells_[2].Tick(s.high).high;
-      return crossover_high_ ? StereoBandOutput{high, low}
-                             : StereoBandOutput{low, high};
+      const F64x2 p(post_[0].Next(), post_[1].Next());
+      return crossover_high_ ? StereoBandOutput{high * p, low}
+                             : StereoBandOutput{low * p, high};
     }
     case BandTopology::kComb: {
       if (!comb_buf_[0] || !comb_buf_[1]) return {x, F64x2(0.0)};

@@ -174,9 +174,10 @@ TEST_CASE("Dyn Makeup opposes the dynamic gain", "[bands]") {
   // No makeup for other targets or for types without a dynamic gain.
   bp.dyn_target = DynTarget::kFreq;
   REQUIRE(ResolveBand(bp, 0.5, 1.0).makeup_db == 0.0);
+  // An LP's Gain moves its level (D25), which Dyn Makeup leaves alone.
   bp.dyn_target = DynTarget::kGain;
   bp.type = BandType::kLp;
-  REQUIRE(ResolveBand(bp, 0.5, 1.0).makeup_db == 0.0);
+  REQUIRE(ResolveBand(bp, 0.5, 1.0).makeup_db == -3.0);
 }
 
 TEST_CASE("Dyn A and Dyn B modulate together", "[bands]") {
@@ -541,6 +542,59 @@ TEST_CASE("Proportional Q narrows the bell as the gain grows", "[bands]") {
                                                  1.0, prop, fs),
                                       1000.0, fs)) +
                    15.0) < 0.01);
+}
+
+TEST_CASE("Gain moves an LP's or HP's level and fills a Notch", "[bands]") {
+  // D25: types without a gain of their own still respond to Gain.
+  constexpr double fs = 48000.0;
+  auto db_at = [&](const BandParams& bp, double control, double hz) {
+    const BandDesign d = DesignResolvedBand(bp.type, ResolveBand(bp, control, 1.0), fs);
+    return 20.0 * std::log10(std::abs(BandResponse(d, hz, fs)));
+  };
+  BandParams lp;
+  lp.type = BandType::kLp;
+  lp.x = 1000.0;
+  lp.z = kButterworthQ;
+  lp.dyn_target = DynTarget::kGain;
+  lp.dyn_range = -6.0;
+  for (int slope : {static_cast<int>(FilterSlope::k12),
+                    static_cast<int>(FilterSlope::k24)}) {
+    CAPTURE(slope);
+    lp.option = slope;
+    REQUIRE(std::abs(db_at(lp, 1.0, 100.0) - db_at(lp, 0.0, 100.0) + 6.0) <
+            0.01);
+  }
+  BandParams notch;
+  notch.type = BandType::kNotch;
+  notch.x = 1000.0;
+  notch.z = 2.0;
+  notch.y = 12.0;  // Left over from another type: ignored.
+  notch.dyn_target = DynTarget::kGain;
+  notch.dyn_range = kNotchDepthDb;
+  REQUIRE(db_at(notch, 0.0, 1000.0) < -100.0);              // A true notch.
+  REQUIRE(std::abs(db_at(notch, 0.5, 1000.0) + 30.0) < 0.1);  // Half filled.
+  REQUIRE(std::abs(db_at(notch, 1.0, 1000.0)) < 0.01);        // Flat.
+  REQUIRE(std::abs(db_at(notch, 1.0, 300.0)) < 0.01);
+}
+
+TEST_CASE("A Vowel group's Freq control follows the second formant",
+          "[bands]") {
+  REQUIRE(VowelF2Control(0.0) == 0.0);
+  REQUIRE(std::abs(VowelF2Control(1.0) - 1.0) < 1e-12);
+  double last = -1.0;
+  for (int i = 0; i <= 40; ++i) {
+    const double c = VowelF2Control(i / 40.0);
+    REQUIRE(c >= last);
+    last = c;
+  }
+  // At +VowelF2Octaves, a band at OO's F2 lands on each vowel's F2.
+  for (double morph : {1.0, 2.5, 3.0}) {
+    CAPTURE(morph);
+    const double hz = VowelFormants(0.0).hz[1] *
+                      std::exp2(VowelF2Control(morph / kVowelMorphMax) *
+                                VowelF2Octaves());
+    REQUIRE(std::abs(hz / VowelFormants(morph).hz[1] - 1.0) < 1e-9);
+  }
 }
 
 }  // namespace eeq::test

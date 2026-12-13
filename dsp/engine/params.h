@@ -223,6 +223,10 @@ struct EngineParams {
 };
 
 inline constexpr double kBpOffDb = -60.0;
+// A Notch's depth at its center while a Gain assignment fills it in; a
+// Gain change of +kNotchDepthDb fills it flat.  (Static, it's a true
+// notch.)
+inline constexpr double kNotchDepthDb = 60.0;
 
 // Whether either of a band's dynamics assignments uses group g.
 inline bool SubscribesTo(const BandParams& bp, int g) {

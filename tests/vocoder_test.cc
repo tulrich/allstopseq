@@ -225,4 +225,26 @@ TEST_CASE("Spectrum group gives each band its own reading", "[vocoder]") {
   REQUIRE(std::abs(e->band_control(2, 0)) < 0.02);
 }
 
+TEST_CASE("A Match band's Shape follows a Spectrum group", "[vocoder]") {
+  // D25: the Amount sweeps by the level at the band's center (1 kHz at
+  // Shift 1), as Morph does; before, it did nothing.
+  EngineParams p = VocoderParams();
+  p.groups[0].threshold_db = -40.0;
+  p.bands[0].type = BandType::kMatch;
+  constexpr double kFs = 48000.0;
+  const auto e = std::make_unique<Engine>();
+  e->SetParams(p);
+  e->Prepare(kFs);
+  const auto n = static_cast<size_t>(0.5 * kFs);
+  std::vector<float> tone(n);
+  for (size_t i = 0; i < n; ++i) {
+    tone[i] = static_cast<float>(0.3 * std::sin(2.0 * kPi * 1000.0 * i / kFs));
+  }
+  RunWithSidechain(*e, tone);
+  CAPTURE(e->band_control(0, 0));
+  REQUIRE(e->band_control(0, 0) > 0.5);
+  RunWithSidechain(*e, std::vector<float>(n));
+  REQUIRE(e->band_control(0, 0) < 0.05);
+}
+
 }  // namespace eeq::test

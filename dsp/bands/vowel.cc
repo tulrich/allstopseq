@@ -23,6 +23,17 @@ constexpr VowelAnchor kVowels[5] = {
 
 }  // namespace
 
+double VowelF2Octaves() {
+  static const double octaves = std::log2(VowelFormants(kVowelMorphMax).hz[1] /
+                                          VowelFormants(0.0).hz[1]);
+  return octaves;
+}
+
+double VowelF2Control(double fraction) {
+  const double f2 = VowelFormants(fraction * kVowelMorphMax).hz[1];
+  return std::log2(f2 / VowelFormants(0.0).hz[1]) / VowelF2Octaves();
+}
+
 Formants VowelFormants(double morph) {
   morph = std::clamp(morph, 0.0, kVowelMorphMax);
   const int i0 = std::min(static_cast<int>(morph), 3);

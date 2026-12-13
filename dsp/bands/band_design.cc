@@ -208,9 +208,16 @@ BandDesign DesignBand(BandType type, double x, double y, double z, int option,
       d.crossover_high = high;
       return d;
     }
-    case BandType::kNotch:
-      return MakeSerial(
-          {DesignSvf(SvfShape::kNotch, ClampF(x), ClampQ(z), 0.0, fs)});
+    case BandType::kNotch: {
+      SvfCoeffs c = DesignSvf(SvfShape::kNotch, ClampF(x), ClampQ(z), 0.0, fs);
+      // A Gain assignment fills it in: y dB up from kNotchDepthDb at the
+      // center (flat at +kNotchDepthDb).  The notch is y - (1 - g) k band.
+      if (y > 0.0) {
+        const double g = DbToGain(std::min(0.0, y - kNotchDepthDb));
+        c.m1 = -c.k * (1.0 - g);
+      }
+      return MakeSerial({c});
+    }
     case BandType::kBp: {
       const double gain =
           y <= kBpOffDb ? 0.0 : DbToGain(std::min(y, kMaxGainDb));
@@ -280,7 +287,7 @@ std::complex<double> BandResponse(const BandDesign& d, double f, double fs) {
     case BandTopology::kPassthrough:
       return 1.0;
     case BandTopology::kCrossover:
-      return CrossoverResponse(d, d.crossover_high, f, fs);
+      return d.post_gain * CrossoverResponse(d, d.crossover_high, f, fs);
     case BandTopology::kSerial: {
       std::complex<double> h = d.post_gain;
       const double w = SvfWarp(f, fs);

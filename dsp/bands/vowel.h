@@ -19,6 +19,13 @@ struct Formants {
 // interpolated in log space, weights in dB.
 Formants VowelFormants(double morph);
 
+// A Vowel group's control for a Freq target (D25): the sung vowel's second
+// formant, as a fraction of its range OO..EE in octaves, so a band with
+// Dyn Range +VowelF2Octaves() follows the formant (at OO it stays put).
+// `fraction` is the group's D, morph / kVowelMorphMax.
+double VowelF2Octaves();
+double VowelF2Control(double fraction);
+
 }  // namespace eeq
 
 #endif  // ALLSTOPSEQ_DSP_BANDS_VOWEL_H_

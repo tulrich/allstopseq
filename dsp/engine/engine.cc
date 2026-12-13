@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "dsp/common/denormals.h"
+#include "dsp/bands/vowel.h"
 #include "dsp/common/math.h"
 
 namespace eeq {
@@ -139,8 +140,10 @@ void Engine::ControlUpdate(bool snap_now) {
       const bool gain = target == DynTarget::kGain;
       if (g.spectral()) {
         // The band's own reading (a Vocoder's Shape reads the whole
-        // envelope below).
-        if (target == DynTarget::kShape) return dyn;
+        // envelope below; a Match band's Shape sweeps like Morph).
+        if (target == DynTarget::kShape && type == BandType::kVocoder) {
+          return dyn;
+        }
         const double hz = BandCenterHz(bp);
         double t = 0.0;
         if (target == DynTarget::kFreq) {
@@ -169,6 +172,11 @@ void Engine::ControlUpdate(bool snap_now) {
         dyn = {g.voicing(), g.voicing()};
       } else {
         dyn = {g.control(0), g.control(1)};
+        // A Vowel group moves a Freq target with the sung formant (D25).
+        if (target == DynTarget::kFreq &&
+            g.params().detect == DetectMode::kVowel) {
+          for (double& d : dyn) d = VowelF2Control(d);
+        }
         if (ms_chan || mono) dyn[0] = dyn[1] = 0.5 * (dyn[0] + dyn[1]);
       }
       // A bypassed band doesn't apply it (but keeps following, so it's
