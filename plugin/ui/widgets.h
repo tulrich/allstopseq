@@ -333,6 +333,49 @@ class CardPanel final : public iplug::igraphics::IControl {
   float inset_ = 0.f;
 };
 
+// A small status mark beside a Dyn card's title (D25): an amber warning
+// triangle when the assignment can't work, a dim "i" when it works but
+// probably not as meant; hover (or help mode) says why.  Hidden when all's
+// well.
+class AlertIcon final : public iplug::igraphics::IControl {
+ public:
+  enum class Level { kNone, kNote, kAlert };
+  explicit AlertIcon(const iplug::igraphics::IRECT& bounds)
+      : IControl(bounds) {}
+  void Set(Level level, const std::string& message) {
+    if (level == level_ && message == message_) return;
+    level_ = level;
+    message_ = message;
+    SetTooltip(message_.c_str());
+    SetDirty(false);
+  }
+  Level level() const { return level_; }
+
+  void Draw(iplug::igraphics::IGraphics& g) override {
+    namespace ig = iplug::igraphics;
+    if (level_ == Level::kNone) return;
+    const float cx = mRECT.MW(), cy = mRECT.MH();
+    const float r = std::min(mRECT.W(), mRECT.H()) * 0.5f - 0.5f;
+    const ig::IText text = theme::Text(10.f, theme::kBackground,
+                                       ig::EAlign::Center);
+    if (level_ == Level::kAlert) {
+      g.FillTriangle(theme::kCaution, cx, cy - r, cx + r * 1.1f, cy + r * 0.85f,
+                     cx - r * 1.1f, cy + r * 0.85f);
+      g.DrawText(text, "!", ig::IRECT(cx - r, cy - r * 0.55f, cx + r,
+                                      cy + r * 0.95f));
+    } else {
+      g.FillCircle(theme::kTextDim, cx, cy, r);
+      g.DrawText(text, "i", mRECT);
+    }
+  }
+  void OnMouseDown(float, float, const iplug::igraphics::IMouseMod&) override {
+  }
+
+ private:
+  Level level_ = Level::kNone;
+  std::string message_;
+};
+
 // The band strip's left panel: background plus "● Band n" over the info
 // column.
 class StripPanel final : public iplug::igraphics::IControl {

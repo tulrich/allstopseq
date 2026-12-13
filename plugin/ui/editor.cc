@@ -11,6 +11,7 @@
 
 #include "IControls.h"
 #include "dsp/bands/match.h"
+#include "model/assignment_check.h"
 #include "model/band_clipboard.h"
 #include "model/match_curve.h"
 #include "model/slot_mapping.h"
@@ -268,6 +269,8 @@ void Editor::BuildStrip() {
     c.panel = new CardPanel(ig::IRECT(), a ? "DYN A" : "DYN B");
     c.panel->SetTitleInsetRight(18.f);
     graphics_.AttachControl(c.panel);
+    c.alert = new AlertIcon(ig::IRECT());
+    graphics_.AttachControl(c.alert);
     c.group = AddBandField(a ? BandField::kDynGroup : BandField::kDynBGroup, "",
                            0.f, kField);
     c.group->SetTooltip("The dynamics group this assignment follows.");
@@ -847,6 +850,53 @@ void Editor::LayoutCards(const ParamValues& v, bool force) {
         v[BandParamId(band, a ? BandField::kDynOn : BandField::kDynBOn)] >= 0.5;
     gain[slot] = used[slot] && target == DynTarget::kGain;
   }
+  // Each card's check (D25), and its target menu with the targets the band
+  // type ignores greyed.
+  const auto type =
+      static_cast<BandType>(Int(v[BandParamId(band, BandField::kType)]));
+  std::array<AlertIcon::Level, 2> alert{};
+  for (int slot = 0; slot < 2; ++slot) {
+    const AssignmentCheck check = CheckAssignment(v, band, slot);
+    alert[slot] = check.alert() ? AlertIcon::Level::kAlert
+                  : check.status == AssignmentStatus::kNote
+                      ? AlertIcon::Level::kNote
+                      : AlertIcon::Level::kNone;
+    cards_[slot].alert->Set(alert[slot], check.message);
+    const int group = Int(v[BandParamId(
+        band, slot == 0 ? BandField::kDynGroup : BandField::kDynBGroup)]);
+    const auto detect = static_cast<DetectMode>(Int(v[GroupParamId(
+        std::clamp(group, 0, kNumGroups - 1), GroupField::kDetect)]));
+    const std::string& type_name =
+        ParamTable()[BandParamId(0, BandField::kType)]
+            .enum_labels[static_cast<size_t>(type)];
+    std::vector<std::string> labels;
+    std::vector<bool> enabled;
+    const std::vector<std::string>& names =
+        ParamTable()[BandParamId(0, BandField::kDynTarget)].enum_labels;
+    for (size_t t = 0; t < names.size(); ++t) {
+      const auto target = static_cast<DynTarget>(t);
+      const bool affects = TargetAffects(type, target);
+      std::string label = names[t];
+      if (!affects) {
+        label += "  (no effect on " + type_name + ")";
+      } else if (type == BandType::kVocoder && target == DynTarget::kShape &&
+                 detect != DetectMode::kSpectrum) {
+        label += "  (needs a Spectrum group)";
+      } else if (TrackingRange(type, detect, target)) {
+        label += detect == DetectMode::kPitch ? "  (tracks the note)"
+                 : target == DynTarget::kFreq ? "  (follows the formant)"
+                                              : "  (follows the vowel)";
+      } else if (target == DynTarget::kGain &&
+                 (detect == DetectMode::kVowel ||
+                  detect == DetectMode::kPitch)) {
+        label += "  (while voiced)";
+      }
+      labels.push_back(std::move(label));
+      enabled.push_back(affects);
+    }
+    cards_[slot].target_menu->SetMenuLabels(std::move(labels));
+    cards_[slot].target_menu->SetMenuEnabled(std::move(enabled));
+  }
   // Dyn Makeup is one parameter; it sits in the first card with a gain.
   const int makeup_slot = gain[0] ? 0 : gain[1] ? 1 : -1;
   const bool show = layout_.show_strip;
@@ -854,7 +904,8 @@ void Editor::LayoutCards(const ParamValues& v, bool force) {
   std::array<int, 2> state{};
   for (int slot = 0; slot < 2; ++slot) {
     state[slot] = used[slot] | (compact << 1) | (show << 2) |
-                  ((makeup_slot == slot) << 3) | (max_label[slot] << 4);
+                  ((makeup_slot == slot) << 3) | (max_label[slot] << 4) |
+                  (static_cast<int>(alert[slot]) << 5);
   }
   if (!force && state == card_state_) return;
   card_state_ = state;
@@ -889,6 +940,9 @@ void Editor::LayoutCards(const ParamValues& v, bool force) {
     const Rect in = {r.l + 7.f, r.t + 7.f, r.r - 7.f, r.b - 7.f};
     Place(c.disconnect, u,
           ig::IRECT(in.r - 15.f, in.t - 2.f, in.r + 1.f, in.t + 14.f));
+    // Beside the "DYN A" title.
+    Place(c.alert, u && alert[slot] != AlertIcon::Level::kNone,
+          ig::IRECT(in.l + 40.f, in.t - 1.f, in.l + 54.f, in.t + 13.f));
     const float y = in.t + 17.f;
     Place(c.connect, show && !used[slot],
           ig::IRECT(in.l, y, in.r, std::min(in.b, y + 40.f)));
@@ -1174,12 +1228,17 @@ void Editor::UpdateBandEditor(const ParamValues& v) {
     return t == DynTarget::kGain && std::abs(control) >= 0.999f ? " (max)"
                                                                  : "";
   };
-  if (range != 0.0 && (target != DynTarget::kShape || match)) {
+  // An assignment that can't work moves nothing (its card's alert says
+  // why).
+  const bool works_a = !CheckAssignment(v, band, 0).alert();
+  const bool works_b = !CheckAssignment(v, band, 1).alert();
+  if (works_a && range != 0.0 && (target != DynTarget::kShape || match)) {
     now_a =
         FormatSlotValue(range_mapping, live.control[0] * range * scale(target)) +
         at_max(target, live.control[0]);
   }
-  if (range_b != 0.0 && (target_b != DynTarget::kShape || match)) {
+  if (works_b && range_b != 0.0 &&
+      (target_b != DynTarget::kShape || match)) {
     now_b = FormatSlotValue(range_b_mapping,
                             live.control[1] * range_b * scale(target_b)) +
             at_max(target_b, live.control[1]);

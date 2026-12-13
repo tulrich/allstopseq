@@ -46,6 +46,11 @@ std::optional<double> TrackingRange(BandType type, DetectMode detect,
 // is kOk.
 AssignmentCheck CheckAssignment(const ParamValues& values, int band, int slot);
 
+// Whether band's Freq tracks a Pitch group exactly (a Freq assignment at
+// +8 oct), so its frequency reads as a harmonic of the note: "x2 f0" is
+// 55 Hz, sitting on the 2nd harmonic (D25).
+bool TracksPitch(const ParamValues& values, int band);
+
 // What Connect sets up for a band joining a group (D25): the target most
 // likely wanted for the band type and the group's Detect mode, at a range
 // that does something useful (0 for Gain, set by dragging), and for a

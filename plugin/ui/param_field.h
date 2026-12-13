@@ -52,6 +52,10 @@ class ParamField final : public iplug::igraphics::IControl {
       SetDirty(false);
     }
   }
+  // Which menu items can be chosen (greyed otherwise; all when empty).
+  void SetMenuEnabled(std::vector<bool> enabled) {
+    menu_enabled_ = std::move(enabled);
+  }
 
   // A continuous parameter with this many detents across its range moves
   // one detent per wheel notch and a few pixels per detent when dragged
@@ -202,11 +206,14 @@ class ParamField final : public iplug::igraphics::IControl {
     if (!menu_labels_.empty()) {
       const int current = static_cast<int>(std::lround(p->Value()));
       menu_.Clear();
+      using Item = iplug::igraphics::IPopupMenu::Item;
       for (size_t i = 0; i < menu_labels_.size(); ++i) {
-        menu_.AddItem(menu_labels_[i].c_str(), -1,
-                      static_cast<int>(i) == current
-                          ? iplug::igraphics::IPopupMenu::Item::kChecked
-                          : iplug::igraphics::IPopupMenu::Item::kNoFlags);
+        int flags = static_cast<int>(i) == current ? Item::kChecked
+                                                   : Item::kNoFlags;
+        if (i < menu_enabled_.size() && !menu_enabled_[i]) {
+          flags |= Item::kDisabled;
+        }
+        menu_.AddItem(menu_labels_[i].c_str(), -1, flags);
       }
       GetUI()->CreatePopupMenu(*this, menu_,
                                mRECT.GetReducedFromLeft(label_width_));
@@ -396,6 +403,7 @@ class ParamField final : public iplug::igraphics::IControl {
   float label_width_;
   Style style_;
   std::vector<std::string> menu_labels_;
+  std::vector<bool> menu_enabled_;
   iplug::igraphics::IPopupMenu menu_;
   static constexpr double kPixelsPerDetent = 2.0;
   static constexpr float kMaxDialRadius = 17.f;

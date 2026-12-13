@@ -140,4 +140,25 @@ TEST_CASE("Connect picks the useful target for the Detect mode", "[assign]") {
   }
 }
 
+TEST_CASE("A pitch-tracked band's Freq reads as a harmonic", "[assign]") {
+  const Preset* harmonic = nullptr;
+  for (const Preset& p : FactoryPresets()) {
+    if (p.name == "Harmonic EQ") harmonic = &p;
+  }
+  REQUIRE(harmonic != nullptr);
+  const ParamValues v = ValuesFromEngineParams(harmonic->params);
+  const int x2 = BandParamId(1, BandField::kX);  // Band 2: harmonic 2.
+  REQUIRE(TracksPitch(v, 1));
+  REQUIRE(FormatParamValue(v, x2, v[x2]) == "\xc3\x97" "2 f0");
+  const std::optional<double> third = ParseSlotText(v, x2, "x3");
+  REQUIRE(third.has_value());
+  REQUIRE(std::abs(SlotToPhysical(*SlotMappingFor(BandType::kPeak, Slot::kX),
+                                  *third) -
+                   3.0 * Tracker::kPitchRefHz) < 0.01);
+  // A plain frequency still parses as Hz, and an untracked band shows Hz.
+  REQUIRE(ParseSlotText(v, x2, "100 Hz").has_value());
+  const ParamValues d = DefaultParamValues();
+  REQUIRE(FormatParamValue(d, x2, d[x2]).find("f0") == std::string::npos);
+}
+
 }  // namespace eeq::test

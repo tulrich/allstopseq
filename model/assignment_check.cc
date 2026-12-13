@@ -157,6 +157,33 @@ AssignmentCheck CheckAssignment(const ParamValues& v, int band, int slot) {
   return c;
 }
 
+bool TracksPitch(const ParamValues& v, int band) {
+  const auto type =
+      static_cast<BandType>(Int(v[BandParamId(band, BandField::kType)]));
+  for (int slot = 0; slot < 2; ++slot) {
+    const bool a = slot == 0;
+    auto at = [&](BandField fa, BandField fb) {
+      return v[BandParamId(band, a ? fa : fb)];
+    };
+    if (at(BandField::kDynOn, BandField::kDynBOn) < 0.5) continue;
+    const auto target = static_cast<DynTarget>(
+        Int(at(BandField::kDynTarget, BandField::kDynBTarget)));
+    const int group = Int(at(BandField::kDynGroup, BandField::kDynBGroup));
+    if (target != DynTarget::kFreq || group < 0 || group >= kNumGroups) {
+      continue;
+    }
+    const auto detect = static_cast<DetectMode>(
+        Int(v[GroupParamId(group, GroupField::kDetect)]));
+    const std::optional<double> track = TrackingRange(type, detect, target);
+    if (!track || detect != DetectMode::kPitch) continue;
+    const double range =
+        SlotToPhysical(DynRangeMapping(target),
+                       at(BandField::kDynRange, BandField::kDynBRange));
+    if (Near(range, *track)) return true;
+  }
+  return false;
+}
+
 ConnectDefaults DefaultConnection(BandType type, int option,
                                   DetectMode detect) {
   ConnectDefaults d;

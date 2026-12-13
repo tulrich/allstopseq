@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <optional>
 
+#include "dsp/dynamics/tracker.h"
 #include "model/assignment_check.h"
 #include "model/slot_mapping.h"
 
@@ -510,6 +511,15 @@ int LevelDetentCount(const ParamValues& values, int id) {
   return static_cast<int>(std::lround(span / kLevelDetentDb));
 }
 
+namespace {
+// Whether id is a band's X while the band tracks a Pitch group.
+bool IsPitchTrackedX(const ParamValues& values, int id) {
+  return id < kFirstGroupParam &&
+         id % kNumBandFields == static_cast<int>(BandField::kX) &&
+         TracksPitch(values, id / kNumBandFields);
+}
+}  // namespace
+
 std::string FormatParamValue(const ParamValues& values, int id, double value) {
   const ParamSpec& s = ParamTable()[id];
   char buf[48];
@@ -547,6 +557,14 @@ std::string FormatParamValue(const ParamValues& values, int id, double value) {
   }
   const std::optional<SlotMapping> m = MappingForSlotParam(values, id);
   if (!m) return "-";
+  // A band tracking a Pitch group shows its frequency as a harmonic of the
+  // note (D25).
+  if (IsPitchTrackedX(values, id)) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "\xc3\x97%.3g f0",
+                  SlotToPhysical(*m, value) / Tracker::kPitchRefHz);
+    return buf;
+  }
   return FormatSlotValue(*m, SlotToPhysical(*m, value));
 }
 
@@ -643,6 +661,18 @@ std::optional<double> ParseSlotText(const ParamValues& values, int id,
   }
   const std::optional<SlotMapping> m = MappingForSlotParam(values, id);
   if (!m) return std::nullopt;
+  // "x3", "3x" or "3 f0": the 3rd harmonic of a tracked note.
+  if (IsPitchTrackedX(values, id) &&
+      (text.find("\xc3\x97") != std::string::npos ||
+       text.find_first_of("xX") != std::string::npos ||
+       text.find("f0") != std::string::npos)) {
+    const size_t start = text.find_first_of("0123456789.");
+    if (start == std::string::npos) return std::nullopt;
+    char* end = nullptr;
+    const double n = std::strtod(text.c_str() + start, &end);
+    if (!(n > 0.0)) return std::nullopt;
+    return SlotFromPhysical(*m, n * Tracker::kPitchRefHz);
+  }
   const std::optional<double> physical = ParseSlotValue(*m, text);
   if (!physical) return std::nullopt;
   return SlotFromPhysical(*m, *physical);

@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "IControl.h"
+#include "model/assignment_check.h"
 #include "model/editor_layout.h"
 #include "model/param_table.h"
 #include "model/slot_mapping.h"
@@ -542,8 +543,11 @@ inline void RoutingMap::Draw(iplug::igraphics::IGraphics& g) {
       g.FillTriangle(halo, x, py, x - aw, py - arrow, x + aw, py - arrow);
       g.FillTriangle(color.WithOpacity(color.A / 255.f * amount), x, py,
                      x - aw, py - arrow, x + aw, py - arrow);
-      g.DrawTriangle(color, x, py, x - aw, py - arrow, x + aw, py - arrow,
-                     nullptr, S(1.4f));
+      // Amber when the assignment can't work (D25; the band's Dyn card
+      // says why).
+      const bool bad = CheckAssignment(v, b, s).alert();
+      g.DrawTriangle(bad ? theme::kCaution : color, x, py, x - aw, py - arrow,
+                     x + aw, py - arrow, nullptr, S(bad ? 2.f : 1.4f));
     }
     const ig::IRECT icon = IconRect(b);
     BandRibbon::DrawIcon(

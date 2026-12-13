@@ -16,6 +16,7 @@
 
 namespace eeq {
 
+class AlertIcon;
 class BandRibbon;
 class CardPanel;
 class DrawerTab;
@@ -82,6 +83,8 @@ class Editor {
     ParamField* makeup_dial = nullptr;
     TextButton* disconnect = nullptr;
     TextButton* connect = nullptr;
+    // Whether the assignment can work, beside the title (D25).
+    AlertIcon* alert = nullptr;
   };
 
   void BuildTop();
