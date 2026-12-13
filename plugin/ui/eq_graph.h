@@ -13,6 +13,8 @@
 #include "dsp/bands/band_design.h"
 #include "dsp/bands/band_processor.h"
 #include "dsp/bands/match.h"
+#include "dsp/dynamics/tracker.h"
+#include "model/assignment_check.h"
 #include "model/response_curves.h"
 #include "model/slot_mapping.h"
 #include "plugin/ui/editor_model.h"
@@ -184,6 +186,7 @@ class EqGraph final : public iplug::igraphics::IControl {
       curves_stale_ = false;
     }
     g.DrawLayer(curves_layer_);
+    if (selected >= 0) DrawHarmonicTicks(g, selected);
     if (!static_.split_db.empty()) {
       DrawSplitCurves(g);
     } else if (any_dynamic_) {
@@ -313,7 +316,7 @@ class EqGraph final : public iplug::igraphics::IControl {
     } else if (drag_edge_ >= 0) {
       DragEdge();
     } else {
-      DragNodeX(dx * gear);
+      DragNodeX(dx * gear, /*snap=*/!mod.S);
       DragNodeY(dy * gear);
     }
     Refresh();
@@ -579,18 +582,35 @@ class EqGraph final : public iplug::igraphics::IControl {
   // Moves the dragged Dyn Range with the pointer, in the units of the axis
   // its target moves the node along.
   // Moves the dragged band's node horizontally (Freq or Morph) to drag_x_;
-  // `dx` is the step, for slots that move relatively.
-  void DragNodeX(float dx) {
+  // `dx` is the step, for slots that move relatively.  With `snap`, a
+  // band tracking a Pitch group snaps to a harmonic tick when near one.
+  void DragNodeX(float dx, bool snap) {
     const BandParams& bp = params_.bands[drag_band_];
     const int x_id = BandParamId(drag_band_, BandField::kX);
     if (const auto m = SlotMappingFor(bp.type, Slot::kX)) {
       if (std::string(m->unit) == "Hz") {
-        model_.SetEdit(x_id, SlotFromPhysical(*m, XToFreq(drag_x_)));
+        double hz = XToFreq(drag_x_);
+        if (snap && TracksPitch(values_, drag_band_)) {
+          hz = SnapToHarmonic(hz);
+        }
+        model_.SetEdit(x_id, SlotFromPhysical(*m, hz));
       } else {  // Vowel morph: full width = full range.
         model_.SetEdit(x_id,
                        std::clamp(values_[x_id] + dx / mRECT.W(), 0.0, 1.0));
       }
     }
+  }
+
+  // `hz`, or the harmonic of 27.5 Hz whose tick (DrawHarmonicTicks) is
+  // within a few pixels of it; less near where the ticks crowd together.
+  double SnapToHarmonic(double hz) const {
+    constexpr float kSnapPx = 6.f;
+    const double n = std::max(1.0, std::round(hz / Tracker::kPitchRefHz));
+    const float x = FreqToX(hz), xn = FreqToX(n * Tracker::kPitchRefHz);
+    const float gap = FreqToX((n + 1) * Tracker::kPitchRefHz) - xn;
+    const float reach = std::min(kSnapPx, gap / 3.f);
+    if (gap < 3.f || std::abs(x - xn) > reach) return hz;
+    return n * Tracker::kPitchRefHz;
   }
 
   // Moves the dragged band's node vertically (Gain, or Q for LP and HP) to
@@ -627,7 +647,7 @@ class EqGraph final : public iplug::igraphics::IControl {
     switch (target) {
       case DynTarget::kGain:
         drag_range_ -= dy * 2.0 * kRangeDb / mRECT.H();
-        DragNodeX(dx);
+        DragNodeX(dx, /*snap=*/true);
         break;
       case DynTarget::kFreq:
         drag_range_ += dx * oct_per_px;
@@ -637,7 +657,7 @@ class EqGraph final : public iplug::igraphics::IControl {
         // Full height = the full Amount range.
         const SlotMapping m = DynRangeMapping(target);
         drag_range_ -= dy / mRECT.H() * (m.max - m.min);
-        DragNodeX(dx);
+        DragNodeX(dx, /*snap=*/true);
         break;
       }
       case DynTarget::kMorph:
@@ -746,6 +766,42 @@ class EqGraph final : public iplug::igraphics::IControl {
               .x;
       // Only once it is visibly apart from the node.
       if (std::abs(std::log2(hz / bp.x)) > 0.03) live_marker_hz_[b] = hz;
+    }
+  }
+
+  // While the selected band's frequency tracks a Pitch group, ticks along
+  // the bottom edge (above the Hz labels; the top holds the NOW readout) at the harmonics of 27.5 Hz (where the band's Freq reads
+  // "x1 f0", "x2 f0", ...), numbered while there's room, so a dragged node
+  // can be set on one.  The band's own harmonic, if it sits on one, is
+  // drawn stronger.
+  void DrawHarmonicTicks(iplug::igraphics::IGraphics& g, int band) {
+    namespace ig = iplug::igraphics;
+    if (!TracksPitch(values_, band)) return;
+    const ig::IColor color = theme::BandColor(band);
+    const double at = params_.bands[band].x / Tracker::kPitchRefHz;
+    const long own = std::lround(at);
+    const bool on_harmonic = std::abs(at - static_cast<double>(own)) < 0.01;
+    constexpr float kMinTickGap = 3.f, kMinLabelGap = 16.f, kTickLen = 6.f,
+                    kHzLabelH = 15.f;
+    float last_tick = -1e9f, last_label = -1e9f;
+    for (int n = 1;; ++n) {
+      const double hz = n * Tracker::kPitchRefHz;
+      if (hz > kMaxHz) break;
+      const float x = FreqToX(hz);
+      if (x - last_tick < kMinTickGap) break;  // Too dense to tell apart.
+      last_tick = x;
+      const bool own_tick = on_harmonic && n == own;
+      const ig::IColor c = color.WithOpacity(own_tick ? 1.f : 0.55f);
+      const float b = mRECT.B - kHzLabelH;
+      g.DrawLine(c, x, b - kTickLen, x, b, nullptr, own_tick ? 2.f : 1.f);
+      if (x - last_label >= kMinLabelGap) {
+        last_label = x;
+        const std::string label = std::to_string(n);
+        g.DrawText(theme::Text(theme::kSmall, c, ig::EAlign::Center),
+                   label.c_str(),
+                   ig::IRECT(x - 8.f, b - kTickLen - 14.f, x + 8.f,
+                             b - kTickLen));
+      }
     }
   }
 
